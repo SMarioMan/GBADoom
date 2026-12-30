@@ -21,6 +21,7 @@ ARM_CODE_DEFAULT
 #include "sounds.h"
 #include "d_event.h"
 #include "g_game.h"
+#include "i_ring.h"
 #include "lprintf.h"
 #include "global_data.h"
 
@@ -726,27 +727,9 @@ static int untouched(const line_t *ld)
 // Adjusts tmfloorz and tmceilingz as lines are contacted
 //
 
-static // killough 3/26/98: make static
-bool PIT_CheckLine (const line_t* ld)
+// Caller (P_CheckPosition) has already verified AABB overlap and P_BoxOnLineSide == -1.
+static bool PIT_CheckLine (const line_t* ld)
 {
-    const fixed_t* tmbbox = _g->tmbbox;
-    const short* ldbbox = ld->bbox;
-
-    if (tmbbox[BOXLEFT] >= MAPTOFIXED(ldbbox[BOXRIGHT]))
-        return true;
-
-    if (tmbbox[BOXRIGHT] <= MAPTOFIXED(ldbbox[BOXLEFT]))
-        return true;
-
-    if (tmbbox[BOXBOTTOM] >= MAPTOFIXED(ldbbox[BOXTOP]))
-        return true;
-
-    if (tmbbox[BOXTOP] <= MAPTOFIXED(ldbbox[BOXBOTTOM]))
-        return true;
-
-    if (P_BoxOnLineSide(tmbbox, ld) != -1)
-        return true; // didn't hit it
-
     // A line has been hit
 
     // The moving thing's destination position will cross the given line.
@@ -815,30 +798,12 @@ bool PIT_CheckLine (const line_t* ld)
 
 //
 // PIT_CheckThing
+// Caller (P_CheckPosition) has already verified thing != tmthing, flags, and blockdist overlap.
 //
 
 static bool PIT_CheckThing(mobj_t *thing) // killough 3/26/98: make static
 {
-    // killough 11/98: add touchy things
-    if (!(thing->flags & (MF_SOLID|MF_SPECIAL|MF_SHOOTABLE)))
-        return true;
-
     mobj_t* tmthing = _g->tmthing;
-
-    const fixed_t blockdist = P_RADIUS(thing) + P_RADIUS(tmthing);
-
-    if (D_abs(thing->x - _g->tmx) >= blockdist || D_abs(thing->y - _g->tmy) >= blockdist)
-        return true; // didn't hit it
-
-    // killough 11/98:
-    //
-    // This test has less information content (it's almost always false), so it
-    // should not be moved up to first, as it adds more overhead than it removes.
-
-    // don't clip against self
-
-    if (thing == tmthing)
-        return true;
 
     // check for skulls slamming into things
 
@@ -1696,6 +1661,9 @@ void P_LineAttack
     _g->shootz = t1->z + (t1->height>>1) + 8*FRACUNIT;
     _g->attackrange = distance;
     _g->aimslope = slope;
+
+    if (damage > 0)
+        I_RingPerfShot();
 
     P_PathTraverse(t1->x,t1->y,x2,y2,PT_ADDLINES|PT_ADDTHINGS,PTR_ShootTraverse);
 }

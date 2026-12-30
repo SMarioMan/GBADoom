@@ -36,6 +36,7 @@
 #include "p_mobj.h"
 #include "p_maputl.h"
 #include "p_map.h"
+#include "i_ring.h"
 #include "p_spec.h"
 #include "s_sound.h"
 #include "sounds.h"
@@ -492,6 +493,7 @@ void P_RadiusAttack(mobj_t* spot,mobj_t* source,int damage)
 
     fixed_t dist;
 
+    I_RingPerfExplosion();
     dist = (damage+MAXRADIUS)<<FRACBITS;
     yh = (spot->y + dist - _g->bmaporgy)>>MAPBLOCKSHIFT;
     yl = (spot->y - dist - _g->bmaporgy)>>MAPBLOCKSHIFT;

@@ -168,6 +168,7 @@ void TryRunTics (void)
             uint32_t t1 = I_RingProfNow();
             for (int t = 0; t < dup; t++)
             {
+                uint32_t ts0 = I_RingProfNow();
                 for (int i = 0; i < n; i++)
                 {
                     if (_g->playeringame[i])
@@ -180,6 +181,8 @@ void TryRunTics (void)
                 M_Ticker ();
                 G_Ticker ();
                 _g->gametic++;
+                if (_g->gamestate == GS_LEVEL && _g->leveltime > 5)
+                    I_RingPerfRecordTic(I_RingProfNow() - ts0, (uint32_t)I_GetTime());
             }
             I_RingProfAddSim(I_RingProfNow() - t1);
         }

@@ -46,18 +46,33 @@ typedef struct
     uint8_t  seq;
     uint8_t  start_received;
     ring_session_cfg_t cfg;
+#ifdef RING_PERF
     uint32_t prof_exchange_ticks;
     uint32_t prof_sim_ticks;
     uint32_t prof_render_ticks;
     uint32_t prof_frames;
     uint32_t prof_serial_irqs;
     uint32_t prof_timer_irqs;
+#endif
 } ring_diag_t;
 
+#ifdef RING_PERF
 uint32_t I_RingProfNow(void);
 void I_RingProfAddExchange(uint32_t dt);
 void I_RingProfAddSim(uint32_t dt);
 void I_RingProfAddRender(uint32_t dt);
+void I_RingPerfRecordTic(uint32_t sim_dt_ticks, uint32_t wall_tic);
+void I_RingPerfShot(void);
+void I_RingPerfExplosion(void);
+#else
+static inline uint32_t I_RingProfNow(void) { return 0; }
+static inline void I_RingProfAddExchange(uint32_t dt) { (void)dt; }
+static inline void I_RingProfAddSim(uint32_t dt) { (void)dt; }
+static inline void I_RingProfAddRender(uint32_t dt) { (void)dt; }
+static inline void I_RingPerfRecordTic(uint32_t sim_dt_ticks, uint32_t wall_tic) { (void)sim_dt_ticks; (void)wall_tic; }
+static inline void I_RingPerfShot(void) {}
+static inline void I_RingPerfExplosion(void) {}
+#endif
 
 // Lifecycle
 void I_RingInit(void);

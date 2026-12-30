@@ -62,6 +62,10 @@ CFLAGS	:=	-g -Wall -O3 -gdwarf-4\
 		-DGBA\
 		$(ARCH) $(INCLUDE)
 
+ifeq ($(RING_PERF),1)
+CFLAGS	+=	-DRING_PERF
+endif
+
 CXXFLAGS:=	$(CFLAGS) -fno-rtti -fno-exceptions -fno-threadsafe-statics -std=c++23
 
 CFLAGS	+=	-std=gnu23

@@ -43,6 +43,7 @@
 #include "s_sound.h"
 #include "info.h"
 #include "g_game.h"
+#include "i_ring.h"
 #include "lprintf.h"
 
 #include "global_data.h"
@@ -993,6 +994,8 @@ void P_SpawnPlayerMissile(mobj_t* source,mobjtype_t type)
 {
     mobj_t *th;
     fixed_t x, y, z, slope;
+
+    I_RingPerfShot();
 
     // see which target is to be aimed at
 

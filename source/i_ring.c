@@ -33,9 +33,12 @@
 #endif
 
 // Wire sync bytes & packet types
-#define RING_SYNC_CTRL  0xA5u
-#define RING_SYNC_SLOT  0x5Au
-#define RING_CTRL_LEN   12u
+#define RING_SYNC_CTRL       0xA5u
+#define RING_SYNC_SLOT       0x5Au
+#define RING_CTRL_LEN        12u
+#define RING_SLOT_BTN_MASK   0x07FFu // Bits 0..10: GBA KEYINPUT + alwaysRun
+#define RING_SLOT_NACK_BIT   0x8000u // Bit 15: peer missed an earlier COMMIT
+#define RING_SLOT_NACK_SHIFT 12u     // Bits 12..14: missed COMMIT delta (1..7)
 
 enum
 {
@@ -322,10 +325,14 @@ static void RING_IWRAM_CODE ring_rx_byte(uint8_t b)
         if (!sHot.slot_is_commit)
         {
             uint16_t my_lo = (uint16_t)(2u + 2u * sDiag.id);
-            if (pos == my_lo)
-                out = (uint8_t)(sHot.local_input & 0xFFu);
-            else if (pos == my_lo + 1u)
-                out = (uint8_t)(sHot.local_input >> 8);
+            if (pos == my_lo || pos == my_lo + 1u)
+            {
+                uint16_t my_slot = (uint16_t)(sHot.local_input & RING_SLOT_BTN_MASK);
+                uint8_t delta = (uint8_t)((sHot.slot_seq - sHot.expected_seq) & 0x7Fu);
+                if (delta >= 1u && delta <= 7u)
+                    my_slot |= (uint16_t)(RING_SLOT_NACK_BIT | ((uint16_t)delta << RING_SLOT_NACK_SHIFT));
+                out = (pos == my_lo) ? (uint8_t)(my_slot & 0xFFu) : (uint8_t)(my_slot >> 8);
+            }
             else if (pos == crc_pos)
                 out = (uint8_t)(sHot.out_crc & 0xFFu);
             else if (pos == crc_pos + 1u)
@@ -354,25 +361,43 @@ static void RING_IWRAM_CODE ring_rx_byte(uint8_t b)
         {
             if (!sHot.slot_is_commit)
             {
-                // COLLECT returned to Host! Enqueue committed inputs, launch COMMIT lap,
-                // and clear in_flight so COLLECT(seq+1) can pipeline behind COMMIT(seq).
+                // COLLECT returned to Host! Check if any peer NACKed a missed COMMIT.
                 if (sHot.in_flight && sHot.slot_seq == (sHot.tx_seq & 0x7Fu))
                 {
-                    uint8_t qslot = (uint8_t)(sHot.commit_tail & 7u);
+                    uint8_t qslot = (uint8_t)(sHot.tx_seq & 7u);
+                    uint8_t max_nack = 0;
                     for (uint16_t i = 0; i < sDiag.count; i++)
                     {
-                        sCommitted[qslot][i] = (uint16_t)sRxBuf[2u + 2u * i] |
-                                               ((uint16_t)sRxBuf[3u + 2u * i] << 8);
+                        uint16_t v = (uint16_t)sRxBuf[2u + 2u * i] |
+                                     ((uint16_t)sRxBuf[3u + 2u * i] << 8);
+                        if (v & RING_SLOT_NACK_BIT)
+                        {
+                            uint8_t d = (uint8_t)((v >> RING_SLOT_NACK_SHIFT) & 7u);
+                            if (d > max_nack)
+                                max_nack = d;
+                        }
+                        sCommitted[qslot][i] = (uint16_t)(v & RING_SLOT_BTN_MASK);
                     }
                     sHot.in_flight = 0;
                     sHot.commit_in_flight = 0;
-                    sHot.commit_qslot = qslot;
-                    sHot.commit_seq = sHot.slot_seq;
-                    ring_host_send_commit(sHot.slot_seq, qslot);
-                    sHot.tx_seq = (uint8_t)((sHot.tx_seq + 1u) & 0x7Fu);
-                    sHot.commit_tail++;
-                    sDiag.rounds++;
-                    sDiag.seq = sHot.slot_seq;
+                    if (max_nack > 0 && sDiag.rounds >= max_nack)
+                    {
+                        // Re-send the oldest missed COMMIT from our 8-slot history;
+                        // do NOT advance tx_seq so COLLECT(tx_seq) retries right behind it.
+                        uint8_t miss_seq = (uint8_t)((sHot.tx_seq - max_nack) & 0x7Fu);
+                        ring_host_send_commit(miss_seq, (uint8_t)(miss_seq & 7u));
+                        sDiag.retries++;
+                    }
+                    else
+                    {
+                        sHot.commit_qslot = qslot;
+                        sHot.commit_seq = sHot.slot_seq;
+                        ring_host_send_commit(sHot.slot_seq, qslot);
+                        sHot.tx_seq = (uint8_t)((sHot.tx_seq + 1u) & 0x7Fu);
+                        sHot.commit_tail++;
+                        sDiag.rounds++;
+                        sDiag.seq = sHot.slot_seq;
+                    }
                 }
             }
             // Host absorbs COMMIT when it returns around the ring.
@@ -384,8 +409,8 @@ static void RING_IWRAM_CODE ring_rx_byte(uint8_t b)
                 uint8_t qslot = (uint8_t)(sHot.commit_tail & 7u);
                 for (uint16_t i = 0; i < sDiag.count; i++)
                 {
-                    sCommitted[qslot][i] = (uint16_t)sRxBuf[2u + 2u * i] |
-                                           ((uint16_t)sRxBuf[3u + 2u * i] << 8);
+                    sCommitted[qslot][i] = (uint16_t)(((uint16_t)sRxBuf[2u + 2u * i] |
+                                           ((uint16_t)sRxBuf[3u + 2u * i] << 8)) & RING_SLOT_BTN_MASK);
                 }
                 sHot.expected_seq = (uint8_t)((sHot.expected_seq + 1u) & 0x7Fu);
                 sHot.commit_tail++;
@@ -420,7 +445,9 @@ static void RING_IWRAM_CODE I_RingSerialIRQ(void)
 {
     if (!sHot.active)
         return;
+#ifdef RING_PERF
     sDiag.prof_serial_irqs++;
+#endif
     ring_drain_uart();
 }
 
@@ -429,12 +456,15 @@ static void RING_IWRAM_CODE I_RingTimer1IRQ(void)
     if (!sHot.active)
         return;
     sHot.timer_ticks++;
+#ifdef RING_PERF
     sDiag.prof_timer_irqs++;
+#endif
     uint16_t cnt = REG_SIOCNT;
     if (!(cnt & RING_UART_RX_EMPTY) || (cnt & RING_UART_ERR) || (sHot.tx_head != sHot.tx_tail))
         ring_drain_uart();
 }
 
+#ifdef RING_PERF
 uint32_t I_RingProfNow(void)
 {
     uint16_t hi1 = REG_TM3CNT_L;
@@ -444,13 +474,79 @@ uint32_t I_RingProfNow(void)
         lo = REG_TM2CNT_L;
     return (uint32_t)hi2 * 1872u + (uint32_t)(uint16_t)(lo - (65535u - 1872u));
 }
+#endif
 #else
+#ifdef RING_PERF
 uint32_t I_RingProfNow(void) { return 0; }
 #endif
+#endif
 
+#ifdef RING_PERF
 void I_RingProfAddExchange(uint32_t dt) { sDiag.prof_exchange_ticks += dt; }
 void I_RingProfAddSim(uint32_t dt)      { sDiag.prof_sim_ticks += dt; }
 void I_RingProfAddRender(uint32_t dt)   { sDiag.prof_render_ticks += dt; sDiag.prof_frames++; }
+
+typedef struct
+{
+    uint32_t tic_count;
+    uint32_t shots_fired;
+    uint32_t explosions;
+    uint32_t win_count;
+    uint32_t win_at_35hz;
+    uint32_t win_at_31hz;
+    uint32_t max_sim_ticks;
+    uint32_t win_start_wall;
+    uint32_t win_tics_accum;
+    uint16_t tic_sim[512];
+    uint8_t  win_hist[128];
+} ring_perf_t;
+
+volatile ring_perf_t gRingPerf RING_EWRAM_DATA;
+
+void I_RingPerfShot(void)      { gRingPerf.shots_fired++; }
+void I_RingPerfExplosion(void) { gRingPerf.explosions++; }
+
+void I_RingPerfRecordTic(uint32_t sim_dt_ticks, uint32_t wall_tic)
+{
+    uint32_t idx = gRingPerf.tic_count++;
+    if (idx < 512u)
+        gRingPerf.tic_sim[idx] = (sim_dt_ticks > 65535u) ? 65535u : (uint16_t)sim_dt_ticks;
+    if (sim_dt_ticks > gRingPerf.max_sim_ticks)
+        gRingPerf.max_sim_ticks = sim_dt_ticks;
+
+    if (idx == 0)
+    {
+        gRingPerf.win_start_wall = wall_tic;
+        gRingPerf.win_tics_accum = 1;
+        return;
+    }
+
+    uint32_t elapsed = wall_tic - gRingPerf.win_start_wall;
+    if (elapsed >= 10u)
+    {
+        // Close completed 10-wall-tic (~285.7 ms) window(s)
+        uint32_t wins = elapsed / 10u;
+        uint32_t tics = gRingPerf.win_tics_accum;
+        for (uint32_t w = 0; w < wins; w++)
+        {
+            uint32_t w_tics = (w == 0) ? tics : 0u;
+            uint32_t wi = gRingPerf.win_count++;
+            if (wi < 128u)
+                gRingPerf.win_hist[wi] = (w_tics > 255u) ? 255u : (uint8_t)w_tics;
+            if (w_tics >= 10u)
+                gRingPerf.win_at_35hz++;
+            if (w_tics >= 9u)
+                gRingPerf.win_at_31hz++;
+        }
+        gRingPerf.win_start_wall += wins * 10u;
+        gRingPerf.win_tics_accum = 1;
+    }
+    else
+    {
+        gRingPerf.win_tics_accum++;
+    }
+}
+#endif
 
 static uint16_t ring_host_build_collect(uint8_t *pkt, uint8_t seq, uint16_t host_input)
 {
@@ -497,6 +593,9 @@ void I_RingInit(void)
 {
     memset((void *)&sHot, 0, sizeof(sHot));
     memset((void *)&sDiag, 0, sizeof(sDiag));
+#ifdef RING_PERF
+    memset((void *)&gRingPerf, 0, sizeof(gRingPerf));
+#endif
     sLastDiscoverTick = 0;
 
 #ifdef GBA
@@ -774,6 +873,30 @@ bool I_RingExchange(uint16_t local_buttons, uint16_t *out_buttons, int num_playe
         {
             if (sDiag.state == RING_STATE_ERROR)
                 return false;
+
+            // If a peer NACKed a missed COMMIT, ring_rx_byte re-sent COMMIT(miss_seq) and
+            // cleared in_flight; immediately pipeline COLLECT(tx_seq) right behind it!
+            if (!sHot.in_flight && !sHot.commit_in_flight)
+            {
+                uint16_t frame_len = (uint16_t)(4u + 2u * sDiag.count);
+                if (ring_tx_free() >= frame_len)
+                {
+                    uint8_t seq = sHot.tx_seq;
+                    uint8_t pkt[RING_FRAME_MAX];
+                    uint16_t len = ring_host_build_collect(pkt, seq, local_buttons);
+                    u16 ime = REG_IME;
+                    REG_IME = 0;
+                    ring_drain_uart();
+                    if (sHot.commit_head == sHot.commit_tail && !sHot.in_flight && !sHot.commit_in_flight && sHot.tx_seq == seq)
+                    {
+                        sHot.in_flight = 1;
+                        sHot.round_start_tick = sHot.timer_ticks;
+                        ring_host_push_frame(pkt, len);
+                    }
+                    REG_IME = ime;
+                }
+                continue;
+            }
 
             uint16_t start_t = sHot.round_start_tick;
             uint16_t now_t = sHot.timer_ticks;
