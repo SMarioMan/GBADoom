@@ -65,6 +65,7 @@
 #include "g_game.h"
 #include "lprintf.h"
 #include "i_system.h"
+#include "i_overlay.h"
 
 #include "global_data.h"
 #include "doom_iwad.h"
@@ -385,6 +386,9 @@ static void G_BuildTiccmd(void)
 
 static void G_DoLoadLevel (void)
 {
+    int prev_overlay = I_GetIwramOverlay();
+    I_LoadIwramOverlay(IWRAM_OVERLAY_SIM);
+
     // Set the sky map.
     // First thing, we have a dummy sky texture name,
     //  a flat. The data is in the WAD only because
@@ -445,6 +449,9 @@ static void G_DoLoadLevel (void)
     // killough 5/13/98: in case netdemo has consoleplayer other than green
     ST_Start();
     HU_Start();
+
+    if (prev_overlay >= 0)
+        I_LoadIwramOverlay(prev_overlay);
 }
 
 

@@ -177,15 +177,15 @@ static void M_DrawMenuTextBig(int x, int y, const char *string)
         int c = toupper((unsigned char)*ch) - HU_FONTSTART;
         if (c < 0 || c >= HU_FONTSIZE)
         {
-            cx += 6;
+            cx += 5;
             continue;
         }
         const patch_t *patch = _g->hu_font[c];
         int w = patch->width;
         for (int col = 0; col < w; col++)
         {
-            int x0 = cx + (col * 3) / 2;
-            int x1 = cx + ((col + 1) * 3) / 2;
+            int x0 = cx + (col * 5) / 4;
+            int x1 = cx + ((col + 1) * 5) / 4;
             const column_t *column = (const column_t *)((const byte *)patch + patch->columnofs[col]);
             while (column->topdelta != 0xff)
             {
@@ -193,10 +193,11 @@ static void M_DrawMenuTextBig(int x, int y, const char *string)
                 for (int i = 0; i < column->length; i++)
                 {
                     unsigned short color = src[i];
-                    int py0 = y + (column->topdelta + i) * 2;
-                    for (int dy = 0; dy < 2; dy++)
+                    int row = column->topdelta + i;
+                    int py0 = y + (row * 3) / 2;
+                    int py1 = y + ((row + 1) * 3) / 2;
+                    for (int py = py0; py < py1; py++)
                     {
-                        int py = py0 + dy;
                         if (py < 0 || py >= SCREENHEIGHT)
                             continue;
                         for (int px = x0; px < x1; px++)
@@ -215,7 +216,7 @@ static void M_DrawMenuTextBig(int x, int y, const char *string)
                 column = (const column_t *)((const byte *)column + column->length + 4);
             }
         }
-        cx += (w * 3) / 2;
+        cx += (w * 5) / 4;
     }
 }
 
@@ -223,8 +224,8 @@ void M_DrawMainMenu(void)
 {
     // CPhipps - patch drawing updated
     V_DrawNamePatch(94, 2, 0, "M_DOOM");
-    // Item 4 is at virtual (97, 64 + 4*16 = 128) -> GBA (73, 102); align 14px text with skull
-    M_DrawMenuTextBig(73, 101, "RING LINK DM");
+    // Item 4 is at virtual (97, 64 + 4*16 = 128) -> GBA (73, 102); 10-11px matches menu patches
+    M_DrawMenuTextBig(73, 102, "RING LINK DM");
 }
 
 /////////////////////////////

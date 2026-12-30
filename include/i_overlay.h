@@ -12,5 +12,6 @@ enum
 // Load the requested IWRAM overlay if not already resident (1 KB chunked DMA3,
 // ~0.9 ms, UART IRQ_SERIAL-safe). No-op on non-GBA builds or if already loaded.
 void I_LoadIwramOverlay(int overlay_id);
+int I_GetIwramOverlay(void);
 
 #endif // I_OVERLAY_H

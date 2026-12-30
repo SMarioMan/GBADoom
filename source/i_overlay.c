@@ -44,9 +44,19 @@ void I_LoadIwramOverlay(int overlay_id)
 
     sCurrentOverlay = overlay_id;
 }
+
+int I_GetIwramOverlay(void)
+{
+    return sCurrentOverlay;
+}
 #else
 void I_LoadIwramOverlay(int overlay_id)
 {
     (void)overlay_id;
+}
+
+int I_GetIwramOverlay(void)
+{
+    return -1;
 }
 #endif
