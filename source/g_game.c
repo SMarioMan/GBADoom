@@ -166,9 +166,106 @@ static inline signed short fudgea(signed short b)
 }
 
 
+void G_BuildTiccmdFromButtons(int playernum, unsigned short buttons, ticcmd_t *cmd)
+{
+    player_t *player = &_g->players[playernum];
+    int speed;
+    int tspeed;
+    int forward = 0;
+    int side = 0;
+    int newweapon;
+
+    memset(cmd, 0, sizeof(*cmd));
+
+    // Bit layout matches GBA active-high KEYINPUT (0..9) + bit 10 alwaysRun:
+    // 0:A(use), 1:B(fire), 2:SELECT, 3:START, 4:RIGHT, 5:LEFT, 6:UP, 7:DOWN, 8:R(strafeR), 9:L(strafeL), 10:alwaysRun
+    bool k_use    = (buttons & (1u << 0)) != 0;
+    bool k_fire   = (buttons & (1u << 1)) != 0;
+    bool k_right  = (buttons & (1u << 4)) != 0;
+    bool k_left   = (buttons & (1u << 5)) != 0;
+    bool k_up     = (buttons & (1u << 6)) != 0;
+    bool k_down   = (buttons & (1u << 7)) != 0;
+    bool k_sr     = (buttons & (1u << 8)) != 0;
+    bool k_sl     = (buttons & (1u << 9)) != 0;
+    bool k_arun   = (buttons & (1u << 10)) != 0;
+
+    speed = (k_use ^ k_arun);
+
+    if (k_right || k_left)
+    {
+        if (player->turnheld < 255)
+            player->turnheld++;
+    }
+    else
+        player->turnheld = 0;
+
+    if (player->turnheld < SLOWTURNTICS)
+        tspeed = 2;
+    else
+        tspeed = speed;
+
+    if (k_right)
+        cmd->angleturn -= angleturn[tspeed];
+    if (k_left)
+        cmd->angleturn += angleturn[tspeed];
+
+    if (k_up)
+        forward += forwardmove[speed];
+    if (k_down)
+        forward -= forwardmove[speed];
+
+    if (k_sr)
+        side += sidemove[speed];
+    if (k_sl)
+        side -= sidemove[speed];
+
+    if (k_fire)
+        cmd->buttons |= BT_ATTACK;
+    if (k_use)
+        cmd->buttons |= BT_USE;
+
+    if (k_use && k_sr)
+    {
+        newweapon = P_WeaponCycleUp(player);
+        side -= sidemove[speed];
+    }
+    else if (k_use && k_sl)
+    {
+        newweapon = P_WeaponCycleDown(player);
+        side += sidemove[speed];
+    }
+    else if (player->attackdown && !P_CheckAmmo(player))
+    {
+        newweapon = P_SwitchWeapon(player);
+    }
+    else
+    {
+        newweapon = wp_nochange;
+    }
+
+    if (newweapon != wp_nochange)
+    {
+        cmd->buttons |= BT_CHANGE;
+        cmd->buttons |= newweapon << BT_WEAPONSHIFT;
+    }
+
+    if (forward > MAXPLMOVE)
+        forward = MAXPLMOVE;
+    else if (forward < -MAXPLMOVE)
+        forward = -MAXPLMOVE;
+    if (side > MAXPLMOVE)
+        side = MAXPLMOVE;
+    else if (side < -MAXPLMOVE)
+        side = -MAXPLMOVE;
+
+    cmd->forwardmove = (signed char)forward;
+    cmd->sidemove = (signed char)side;
+}
+
 static void G_BuildTiccmd(void)
 {
-    ticcmd_t* cmd = &_g->player.cmd;
+    player_t* player = &CONSOLEPLAYER;
+    ticcmd_t* cmd = &player->cmd;
     int speed;
     int tspeed;
     int forward;
@@ -220,64 +317,30 @@ static void G_BuildTiccmd(void)
         cmd->buttons |= BT_USE;
     }
 
-    // Toggle between the top 2 favorite weapons.                   // phares
-    // If not currently aiming one of these, switch to              // phares
-    // the favorite. Only switch if you possess the weapon.         // phares
-
-    // killough 3/22/98:
-    //
-    // Perform automatic weapons switch here rather than in p_pspr.c,
-    // except in demo_compatibility mode.
-    //
-    // killough 3/26/98, 4/2/98: fix autoswitch when no weapons are left
-
     if(_g->gamekeydown[key_use] && _g->gamekeydown[key_straferight])
     {
-        newweapon = P_WeaponCycleUp(&_g->player);
+        newweapon = P_WeaponCycleUp(player);
         side -= sidemove[speed]; //Hack cancel strafe.
     }
 
     else if(_g->gamekeydown[key_use] && _g->gamekeydown[key_strafeleft])
     {
-        newweapon = P_WeaponCycleDown(&_g->player);
+        newweapon = P_WeaponCycleDown(player);
         side += sidemove[speed]; //Hack cancel strafe.
     }
-    else if ((_g->player.attackdown && !P_CheckAmmo(&_g->player)))
-        newweapon = P_SwitchWeapon(&_g->player);           // phares
+    else if ((player->attackdown && !P_CheckAmmo(player)))
+        newweapon = P_SwitchWeapon(player);           // phares
     else
     {                                 // phares 02/26/98: Added gamemode checks
         newweapon = wp_nochange;
 
-        // killough 3/22/98: For network and demo consistency with the
-        // new weapons preferences, we must do the weapons switches here
-        // instead of in p_user.c. But for old demos we must do it in
-        // p_user.c according to the old rules. Therefore demo_compatibility
-        // determines where the weapons switch is made.
-
-        // killough 2/8/98:
-        // Allow user to switch to fist even if they have chainsaw.
-        // Switch to fist or chainsaw based on preferences.
-        // Switch to shotgun or SSG based on preferences.
-
         {
-            const player_t *player = &_g->player;
-
-            // only select chainsaw from '1' if it's owned, it's
-            // not already in use, and the player prefers it or
-            // the fist is already in use, or the player does not
-            // have the berserker strength.
-
             if (newweapon==wp_fist && player->weaponowned[wp_chainsaw] &&
                     player->readyweapon!=wp_chainsaw &&
                     (player->readyweapon==wp_fist ||
                      !player->powers[pw_strength] ||
                      P_WeaponPreferred(wp_chainsaw, wp_fist)))
                 newweapon = wp_chainsaw;
-
-            // Select SSG from '3' only if it's owned and the player
-            // does not have a shotgun, or if the shotgun is already
-            // in use, or if the SSG is not already in use and the
-            // player prefers it.
 
             if (newweapon == wp_shotgun && _g->gamemode == commercial &&
                     player->weaponowned[wp_supershotgun] &&
@@ -359,9 +422,11 @@ static void G_DoLoadLevel (void)
 
     _g->gamestate = GS_LEVEL;
 
-
-    if (_g->playeringame && _g->player.playerstate == PST_DEAD)
-        _g->player.playerstate = PST_REBORN;
+    for (int i = 0; i < MAXPLAYERS; i++)
+    {
+        if (_g->playeringame[i] && _g->players[i].playerstate == PST_DEAD)
+            _g->players[i].playerstate = PST_REBORN;
+    }
 
     P_SetupLevel (_g->gameepisode, _g->gamemap);
 
@@ -443,8 +508,11 @@ void G_Ticker (void)
 {
     P_MapStart();
 
-    if(_g->playeringame && _g->player.playerstate == PST_REBORN)
-        G_DoReborn();
+    for (int i = 0; i < MAXPLAYERS; i++)
+    {
+        if (_g->playeringame[i] && _g->players[i].playerstate == PST_REBORN)
+            G_DoReborn(i);
+    }
 
     P_MapEnd();
 
@@ -454,7 +522,9 @@ void G_Ticker (void)
         switch (_g->gameaction)
         {
         case ga_loadlevel:
-            _g->player.playerstate = PST_REBORN;
+            for (int i = 0; i < MAXPLAYERS; i++)
+                if (_g->playeringame[i])
+                    _g->players[i].playerstate = PST_REBORN;
             G_DoLoadLevel ();
             break;
         case ga_newgame:
@@ -483,14 +553,22 @@ void G_Ticker (void)
         }
     }
 
-    if (!_g->demoplayback && _g->menuactive)
+    if (!_g->netgame && !_g->demoplayback && _g->menuactive)
         _g->basetic++;  // For revenant tracers and RNG -- we must maintain sync
+    else if (_g->netgame)
+    {
+        for (int i = 0; i < MAXPLAYERS; i++)
+        {
+            if (_g->playeringame[i])
+                _g->players[i].cmd = _g->netcmds[i];
+        }
+    }
     else
     {
-        if (_g->playeringame)
+        if (_g->playeringame[0])
         {
             if (_g->demoplayback)
-                G_ReadDemoTiccmd (&_g->player.cmd);
+                G_ReadDemoTiccmd (&_g->players[0].cmd);
             else
                 G_BuildTiccmd ();
         }
@@ -502,13 +580,6 @@ void G_Ticker (void)
         switch (_g->prevgamestate)
         {
         case GS_LEVEL:
-            // This causes crashes at level end - Neil Stevens
-            // The crash is because the sounds aren't stopped before freeing them
-            // the following is a possible fix
-            // This fix does avoid the crash wowever, with this fix in, the exit
-            // switch sound is cut off
-            // S_Stop();
-            // Z_FreeTags(PU_LEVEL, PU_PURGELEVEL-1);
             break;
         case GS_INTERMISSION:
             WI_End();
@@ -550,14 +621,9 @@ void G_Ticker (void)
 // also see P_SpawnPlayer in P_Things
 //
 
-//
-// G_PlayerFinishLevel
-// Can when a player completes a level.
-//
-
-static void G_PlayerFinishLevel()
+static void G_PlayerFinishLevel(int player)
 {
-    player_t *p = &_g->player;
+    player_t *p = &_g->players[player];
     memset(p->powers, 0, sizeof p->powers);
     memset(p->cards, 0, sizeof p->cards);
     p->mo = NULL;           // cph - this is allocated PU_LEVEL so it's gone
@@ -573,27 +639,26 @@ static void G_PlayerFinishLevel()
 // almost everything is cleared and initialized
 //
 
-void G_PlayerReborn ()
+void G_PlayerReborn (int player)
 {
-    player_t *p;
+    player_t *p = &_g->players[player];
     int i;
-    int killcount;
-    int itemcount;
-    int secretcount;
-
-    killcount = _g->player.killcount;
-    itemcount = _g->player.itemcount;
-    secretcount = _g->player.secretcount;
-
-    p = &_g->player;
-
+    int killcount = p->killcount;
+    int itemcount = p->itemcount;
+    int secretcount = p->secretcount;
+    short frags = p->frags;
+    short deaths = p->deaths;
     int cheats = p->cheats;
+
     memset (p, 0, sizeof(*p));
     p->cheats = cheats;
-
-    _g->player.killcount = killcount;
-    _g->player.itemcount = itemcount;
-    _g->player.secretcount = secretcount;
+    p->killcount = killcount;
+    p->itemcount = itemcount;
+    p->secretcount = secretcount;
+    p->frags = frags;
+    p->deaths = deaths;
+    p->playernum = (unsigned char)player;
+    p->colormap = player & 7;
 
     p->usedown = p->attackdown = true;  // don't do anything immediately
     p->playerstate = PST_LIVE;
@@ -608,12 +673,157 @@ void G_PlayerReborn ()
 }
 
 //
+// G_CheckSpot
+// Returns false if the player cannot be respawned at the given mapthing spot
+// because something is occupying it.
+//
+static bool G_CheckSpot(int playernum, const mapthing_t *mthing)
+{
+    fixed_t x = mthing->x << FRACBITS;
+    fixed_t y = mthing->y << FRACBITS;
+
+    // Check distance from all currently alive players (minimum 48 map units)
+    for (int i = 0; i < MAXPLAYERS; i++)
+    {
+        if (!_g->playeringame[i] || i == playernum || !_g->players[i].mo)
+            continue;
+        if (_g->players[i].playerstate != PST_LIVE)
+            continue;
+        fixed_t dx = D_abs(_g->players[i].mo->x - x);
+        fixed_t dy = D_abs(_g->players[i].mo->y - y);
+        if (dx < 48 * FRACUNIT && dy < 48 * FRACUNIT)
+            return false;
+    }
+
+    // Verify the point is inside valid geometry (not stuck in a wall)
+    mobj_t *mo = _g->players[playernum].mo;
+    if (mo && !P_CheckPosition(mo, x, y))
+        return false;
+
+    return true;
+}
+
+//
+// G_DeathMatchSpawnPlayer
+// Spawns a player at one of the deathmatch starts (with deterministic grid-spread
+// fallback when numplayers exceeds the map's deathmatch start count).
+//
+void G_DeathMatchSpawnPlayer(int playernum)
+{
+    int selections = _g->num_dm_starts;
+    const mapthing_t *pool = _g->deathmatchstarts;
+
+    if (selections <= 0)
+    {
+        // Fallback to co-op player starts if the map has no type-11 DM starts
+        pool = _g->playerstarts;
+        selections = 0;
+        for (int i = 0; i < 4; i++)
+            if (_g->playerstarts[i].options)
+                selections++;
+        if (selections <= 0)
+            selections = 1;
+    }
+
+    mapthing_t chosen = pool[0];
+    bool found = false;
+
+    // Try up to 20 random starts first
+    for (int j = 0; j < 20; j++)
+    {
+        int idx = P_Random() % selections;
+        if (!pool[idx].options)
+            idx = 0;
+        if (G_CheckSpot(playernum, &pool[idx]))
+        {
+            chosen = pool[idx];
+            found = true;
+            break;
+        }
+    }
+
+    // If all native starts are crowded (e.g. 64 players on a 4-start map),
+    // deterministically spread around a start using a spiral offset grid.
+    if (!found)
+    {
+        static const signed char kOffsets[16][2] = {
+            { 0, 0}, { 1, 0}, {-1, 0}, { 0, 1}, { 0,-1},
+            { 1, 1}, {-1, 1}, { 1,-1}, {-1,-1},
+            { 2, 0}, {-2, 0}, { 0, 2}, { 0,-2},
+            { 2, 1}, {-2, 1}, { 2,-1}
+        };
+        int baseIdx = playernum % selections;
+        if (!pool[baseIdx].options)
+            baseIdx = 0;
+        chosen = pool[baseIdx];
+        int ring = (playernum / selections) & 15;
+        for (int step = 0; step < 16; step++)
+        {
+            int k = (ring + step) & 15;
+            mapthing_t cand = pool[baseIdx];
+            cand.x += (short)(kOffsets[k][0] * 40);
+            cand.y += (short)(kOffsets[k][1] * 40);
+            if (G_CheckSpot(playernum, &cand))
+            {
+                chosen = cand;
+                break;
+            }
+        }
+    }
+
+    chosen.type = (short)(playernum + 1);
+    chosen.options = 1;
+    P_SpawnPlayer(&chosen);
+
+    // Spawn teleport fog on mid-match respawns (skip 64 simultaneous fogs on tic 0)
+    if (_g->leveltime > 0 && _g->players[playernum].mo)
+    {
+        mobj_t *mo = _g->players[playernum].mo;
+        unsigned an = mo->angle >> ANGLETOFINESHIFT;
+        mobj_t *fog = P_SpawnMobj(mo->x + 20 * finecosine[an],
+                                  mo->y + 20 * finesine[an],
+                                  mo->z, MT_TFOG);
+        S_StartSound(fog, sfx_telept);
+    }
+}
+
+//
 // G_DoReborn
 //
 
-void G_DoReborn ()
+void G_DoReborn (int playernum)
 {
-    _g->gameaction = ga_loadlevel;      // reload the level from scratch
+    if (!_g->netgame)
+    {
+        _g->gameaction = ga_loadlevel;      // reload the level from scratch
+        return;
+    }
+
+    // Dissociate old corpse and place into bounded bodyque so EWRAM never fills up.
+    mobj_t *oldmo = _g->players[playernum].mo;
+    if (oldmo)
+    {
+        oldmo->playerid = 0;
+        int slot = _g->bodyqueslot % BODYQUESIZE;
+        if (_g->bodyqueslot >= BODYQUESIZE && _g->bodyque[slot])
+            P_RemoveMobj(_g->bodyque[slot]);
+        _g->bodyque[slot] = oldmo;
+        _g->bodyqueslot++;
+        _g->players[playernum].mo = NULL;
+    }
+
+    if (_g->deathmatch)
+    {
+        G_DeathMatchSpawnPlayer(playernum);
+        return;
+    }
+
+    // Co-op respawn
+    mapthing_t start = _g->playerstarts[playernum & 3];
+    if (!start.options)
+        start = _g->playerstarts[0];
+    start.type = (short)(playernum + 1);
+    P_SpawnPlayer(&start);
 }
 
 // DOOM Par Times
@@ -659,16 +869,19 @@ void G_DoCompleted (void)
 {
     _g->gameaction = ga_nothing;
 
-    if (_g->playeringame)
-        G_PlayerFinishLevel();        // take away cards and stuff
+    for (int i = 0; i < MAXPLAYERS; i++)
+    {
+        if (_g->playeringame[i])
+            G_PlayerFinishLevel(i);        // take away cards and stuff
+    }
 
     if (_g->automapmode & am_active)
         AM_Stop();
 
     if (_g->gamemode != commercial && _g->gamemap == 9) // kilough 2/7/98
-        _g->player.didsecret = true;
+        CONSOLEPLAYER.didsecret = true;
 
-    _g->wminfo.didsecret = _g->player.didsecret;
+    _g->wminfo.didsecret = CONSOLEPLAYER.didsecret;
     _g->wminfo.epsd = _g->gameepisode -1;
     _g->wminfo.last = _g->gamemap -1;
 
@@ -730,14 +943,18 @@ void G_DoCompleted (void)
     else
         _g->wminfo.partime = TICRATE*pars[_g->gameepisode][_g->gamemap];
 
-    _g->wminfo.pnum = 0;
+    _g->wminfo.pnum = _g->consoleplayer;
 
-
-    _g->wminfo.plyr[0].in = _g->playeringame;
-    _g->wminfo.plyr[0].skills = _g->player.killcount;
-    _g->wminfo.plyr[0].sitems = _g->player.itemcount;
-    _g->wminfo.plyr[0].ssecret = _g->player.secretcount;
-    _g->wminfo.plyr[0].stime = _g->leveltime;
+    for (int i = 0; i < MAXPLAYERS; i++)
+    {
+        _g->wminfo.plyr[i].in = _g->playeringame[i];
+        _g->wminfo.plyr[i].skills = (short)_g->players[i].killcount;
+        _g->wminfo.plyr[i].sitems = (short)_g->players[i].itemcount;
+        _g->wminfo.plyr[i].ssecret = (short)_g->players[i].secretcount;
+        _g->wminfo.plyr[i].frags = _g->players[i].frags;
+        _g->wminfo.plyr[i].deaths = _g->players[i].deaths;
+        _g->wminfo.plyr[i].stime = _g->leveltime;
+    }
 
     /* cph - modified so that only whole seconds are added to the totalleveltimes
    *  value; so our total is compatible with the "naive" total of just adding
@@ -761,7 +978,7 @@ void G_WorldDone (void)
     _g->gameaction = ga_worlddone;
 
     if (_g->secretexit)
-        _g->player.didsecret = true;
+        CONSOLEPLAYER.didsecret = true;
 
     if (_g->gamemode == commercial)
     {
@@ -889,13 +1106,13 @@ void G_DoLoadGame()
     G_InitNew (_g->gameskill, _g->gameepisode, _g->gamemap);
 
     _g->totalleveltimes = savedata->totalleveltimes;
-    memcpy(_g->player.weaponowned, savedata->weaponowned, sizeof(savedata->weaponowned));
-    memcpy(_g->player.ammo, savedata->ammo, sizeof(savedata->ammo));
-    memcpy(_g->player.maxammo, savedata->maxammo, sizeof(savedata->maxammo));
+    memcpy(CONSOLEPLAYER.weaponowned, savedata->weaponowned, sizeof(savedata->weaponowned));
+    memcpy(CONSOLEPLAYER.ammo, savedata->ammo, sizeof(savedata->ammo));
+    memcpy(CONSOLEPLAYER.maxammo, savedata->maxammo, sizeof(savedata->maxammo));
 	
     //If stored maxammo is more than no backpack ammo, player had a backpack.
-    if(_g->player.maxammo[am_clip] > miscinfo->maxammo[am_clip])
-		_g->player.backpack = true;
+    if(CONSOLEPLAYER.maxammo[am_clip] > miscinfo->maxammo[am_clip])
+		CONSOLEPLAYER.backpack = true;
 
     Z_Free(loadbuffer);
 }
@@ -933,15 +1150,15 @@ static void G_DoSaveGame()
 	savedata->alwaysRun = _g->alwaysRun;
 	savedata->gamma = _g->gamma;
 
-    memcpy(savedata->weaponowned, _g->player.weaponowned, sizeof(savedata->weaponowned));
-    memcpy(savedata->ammo, _g->player.ammo, sizeof(savedata->ammo));
-    memcpy(savedata->maxammo, _g->player.maxammo, sizeof(savedata->maxammo));
+    memcpy(savedata->weaponowned, CONSOLEPLAYER.weaponowned, sizeof(savedata->weaponowned));
+    memcpy(savedata->ammo, CONSOLEPLAYER.ammo, sizeof(savedata->ammo));
+    memcpy(savedata->maxammo, CONSOLEPLAYER.maxammo, sizeof(savedata->maxammo));
 
     SaveSRAM(savebuffer, savebuffersize, 0);
 
     Z_Free(savebuffer);
 
-    _g->player.message = GGSAVED;
+    CONSOLEPLAYER.message = GGSAVED;
 
     G_UpdateSaveGameStrings();
 }
@@ -1011,10 +1228,59 @@ void G_ReloadDefaults(void)
 void G_DoNewGame (void)
 {
     G_ReloadDefaults();            // killough 3/1/98
+    _g->netgame = 0;
+    _g->deathmatch = 0;
+    _g->nomonsters = 0;
+    _g->fraglimit = 0;
+    memset(_g->playeringame, 0, sizeof(_g->playeringame));
+    _g->playeringame[0] = true;
+    _g->consoleplayer = 0;
+    _g->displayplayer = 0;
+    _g->numplayers = 1;
     G_InitNew (_g->d_skill, _g->d_episode, _g->d_map);
     _g->gameaction = ga_nothing;
 
     //jff 4/26/98 wake up the status bar in case were coming out of a DM demo
+    ST_Start();
+}
+
+//
+// G_InitDeathmatch
+// Starts a synchronized ring-link deathmatch session with num_players (2..64).
+//
+void G_InitDeathmatch(int num_players, int my_id, int episode, int map,
+                      int dm_mode, int nomonsters, int fraglimit)
+{
+    if (num_players < 1) num_players = 1;
+    if (num_players > MAXPLAYERS) num_players = MAXPLAYERS;
+    if (my_id < 0 || my_id >= num_players) my_id = 0;
+
+    G_ReloadDefaults();
+    _g->netgame = 1;
+    _g->deathmatch = (unsigned char)(dm_mode ? dm_mode : 2);
+    _g->nomonsters = (unsigned char)(nomonsters ? 1 : 0);
+    _g->fraglimit = (unsigned char)fraglimit;
+    _g->numplayers = (unsigned char)num_players;
+    _g->consoleplayer = (unsigned char)my_id;
+    _g->displayplayer = (unsigned char)my_id;
+    _g->ring_ticdup = 1;
+    _g->dm_obituary[0] = '\0';
+    _g->dm_obituary_tics = 0;
+    _g->menuactive = false;
+
+    memset(_g->playeringame, 0, sizeof(_g->playeringame));
+    memset(_g->netcmds, 0, sizeof(_g->netcmds));
+    for (int i = 0; i < num_players; i++)
+    {
+        _g->playeringame[i] = true;
+        _g->players[i].frags = 0;
+        _g->players[i].deaths = 0;
+        _g->players[i].playernum = (unsigned char)i;
+        _g->players[i].colormap = i & 7;
+    }
+
+    G_InitNew(sk_medium, episode, map);
+    _g->gameaction = ga_nothing;
     ST_Start();
 }
 
@@ -1056,7 +1322,11 @@ void G_InitNew(skill_t skill, int episode, int map)
 
     _g->respawnmonsters = skill == sk_nightmare;
 
-    _g->player.playerstate = PST_REBORN;
+    for (int i = 0; i < MAXPLAYERS; i++)
+    {
+        if (_g->playeringame[i])
+            _g->players[i].playerstate = PST_REBORN;
+    }
 
     _g->usergame = true;                // will be set false if a demo
     _g->automapmode &= ~am_active;
@@ -1276,18 +1546,19 @@ static const byte* G_ReadDemoHeader(const byte *demo_p, size_t size, bool failon
     }
 
     //e6y: check for overrun
-    if (CheckForOverrun(header_p, demo_p, size, MAXPLAYERS, failonerror))
+    if (CheckForOverrun(header_p, demo_p, size, MIN_MAXPLAYERS, failonerror))
         return NULL;
 
-    _g->playeringame = *demo_p++;
-    demo_p += MIN_MAXPLAYERS - MAXPLAYERS;
+    memset(_g->playeringame, 0, sizeof(_g->playeringame));
+    for (int i = 0; i < MIN_MAXPLAYERS; i++)
+        _g->playeringame[i] = (*demo_p++) != 0;
 
 
     if (_g->gameaction != ga_loadgame) { /* killough 12/98: support -loadgame */
         G_InitNew(skill, episode, map);
     }
 
-    _g->player.cheats = 0;
+    CONSOLEPLAYER.cheats = 0;
 
     return demo_p;
 }

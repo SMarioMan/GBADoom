@@ -123,7 +123,9 @@ typedef enum {
 
 
 // The maximum number of players, multiplayer/networking.
-#define MAXPLAYERS       1
+#define MAXPLAYERS       64
+#define MAX_DM_STARTS    64
+#define BODYQUESIZE      16
 
 // phares 5/14/98:
 // DOOM Editor Numbers (aka doomednum in mobj_t)

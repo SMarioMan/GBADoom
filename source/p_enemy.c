@@ -500,23 +500,27 @@ static bool P_IsVisible(mobj_t *actor, mobj_t *mo, bool allaround)
 
 static bool P_LookForPlayers(mobj_t *actor, bool allaround)
 {
-    player_t *player;
+    int start = _g->netgame ? (_g->leveltime & (MAXPLAYERS - 1)) : 0;
 
-    if(_g->playeringame)
+    for (int c = 0; c < MAXPLAYERS; c++)
     {
-        player = &_g->player;
+        int i = (start + c) & (MAXPLAYERS - 1);
+        if (!_g->playeringame[i])
+            continue;
 
-        if (player->health <= 0)
-            return false;               // dead
+        player_t *player = &_g->players[i];
+
+        if (player->health <= 0 || !player->mo)
+            continue;               // dead
 
         if (!P_IsVisible(actor, player->mo, allaround))
-            return false;
+            continue;
 
         P_SetTarget(&actor->target, player->mo);
 
         /* killough 9/9/98: give monsters a threshold towards getting players
-               * (we don't want it to be too easy for a player with dogs :)
-               */
+         * (we don't want it to be too easy for a player with dogs :)
+         */
         actor->threshold = 60;
 
         return true;
@@ -1600,8 +1604,19 @@ void A_BossDeath(mobj_t *mo, void*)
 
     }
 
-    if (!(_g->playeringame && _g->player.health > 0))
-        return;     // no one left alive, so do not end game
+    {
+        bool any_alive = false;
+        for (int i = 0; i < MAXPLAYERS; i++)
+        {
+            if (_g->playeringame[i] && _g->players[i].health > 0)
+            {
+                any_alive = true;
+                break;
+            }
+        }
+        if (!any_alive)
+            return;     // no one left alive, so do not end game
+    }
 
     // scan the remaining thinkers to see
     // if all bosses are dead

@@ -59,14 +59,17 @@ void G_EndGame(void); /* cph - make m_menu.c call a G_* function for this */
 void G_Ticker(void);
 void G_ReloadDefaults(void);     // killough 3/1/98: loads game defaults
 void G_DoNewGame(void);
-void G_DoReborn(void);
+void G_DoReborn(int playernum);
 void G_DoPlayDemo(void);
 void G_DoCompleted(void);
 void G_ReadDemoTiccmd(ticcmd_t *cmd);
 void G_DoWorldDone(void);
 void G_Compatibility(void);
 const byte *G_ReadOptions(const byte *demo_p);   /* killough 3/1/98 - cph: const byte* */
-void G_PlayerReborn(void);
+void G_PlayerReborn(int player);
+void G_DeathMatchSpawnPlayer(int playernum);
+void G_BuildTiccmdFromButtons(int playernum, unsigned short buttons, ticcmd_t *cmd);
+void G_InitDeathmatch(int num_players, int my_id, int episode, int map, int dm_mode, int nomonsters, int fraglimit);
 void G_DoVictory(void);
 void G_MakeSpecialEvent(buttoncode_t bc, ...); /* cph - new event stuff */
 

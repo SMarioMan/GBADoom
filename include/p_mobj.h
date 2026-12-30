@@ -208,6 +208,9 @@ typedef struct mobj_s
     //If a mobj can't move anywhere.
     unsigned char       stuckcount:4;
 
+    // 0 = not a player; 1..MAXPLAYERS = player index + 1 (fits in padding before tracer).
+    unsigned char       playerid;
+
     // Thing being chased/attacked for tracers.
     struct mobj_s*      tracer;
 

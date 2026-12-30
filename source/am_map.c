@@ -250,8 +250,8 @@ static void AM_initVariables(void)
     _g->m_h = FTOM(f_h);
 
 
-    _g->m_x = (_g->player.mo->x >> FRACTOMAPBITS) - _g->m_w/2;//e6y
-    _g->m_y = (_g->player.mo->y >> FRACTOMAPBITS) - _g->m_h/2;//e6y
+    _g->m_x = (DISPLAYPLAYER.mo->x >> FRACTOMAPBITS) - _g->m_w/2;//e6y
+    _g->m_y = (DISPLAYPLAYER.mo->y >> FRACTOMAPBITS) - _g->m_h/2;//e6y
     AM_changeWindowLoc();
 
     // inform the status bar of the change
@@ -406,7 +406,7 @@ bool AM_Responder
             _g->automapmode ^= am_follow;     // CPhipps - put all automap mode stuff into one enum
             _g->f_oldloc.x = INT_MAX;
             // Ty 03/27/98 - externalized
-            _g->player.message = (_g->automapmode & am_follow) ? AMSTR_FOLLOWON : AMSTR_FOLLOWOFF;
+            DISPLAYPLAYER.message = (_g->automapmode & am_follow) ? AMSTR_FOLLOWON : AMSTR_FOLLOWOFF;
         }                                                         //    |
         else if (ch == key_map_zoomout)
         {
@@ -532,14 +532,14 @@ static fixed_t AM_snapToPixel(fixed_t x)
 //
 static void AM_doFollowPlayer(void)
 {
-    if (_g->f_oldloc.x != _g->player.mo->x || _g->f_oldloc.y != _g->player.mo->y)
+    if (_g->f_oldloc.x != DISPLAYPLAYER.mo->x || _g->f_oldloc.y != DISPLAYPLAYER.mo->y)
     {
-        _g->m_x = AM_snapToPixel(_g->player.mo->x >> FRACTOMAPBITS) - _g->m_w/2;//e6y
-        _g->m_y = AM_snapToPixel(_g->player.mo->y >> FRACTOMAPBITS) - _g->m_h/2;//e6y
+        _g->m_x = AM_snapToPixel(DISPLAYPLAYER.mo->x >> FRACTOMAPBITS) - _g->m_w/2;//e6y
+        _g->m_y = AM_snapToPixel(DISPLAYPLAYER.mo->y >> FRACTOMAPBITS) - _g->m_h/2;//e6y
         _g->m_x2 =  _g->m_x + _g->m_w;
         _g->m_y2 =  _g->m_y + _g->m_h;
-        _g->f_oldloc.x = _g->player.mo->x;
-        _g->f_oldloc.y = _g->player.mo->y;
+        _g->f_oldloc.x = DISPLAYPLAYER.mo->x;
+        _g->f_oldloc.y = DISPLAYPLAYER.mo->y;
     }
 }
 
@@ -720,7 +720,7 @@ static void AM_setupTransform(amtransform_t* t)
 
     if (_g->automapmode & am_rotate)
     {
-        const angle_t a = ANG90 - _g->player.mo->angle;
+        const angle_t a = ANG90 - DISPLAYPLAYER.mo->angle;
         cosa = finecosine[a >> ANGLETOFINESHIFT];
         sina = finesine[a >> ANGLETOFINESHIFT];
     }
@@ -730,8 +730,8 @@ static void AM_setupTransform(amtransform_t* t)
     t->fracbits = 2*FRACBITS - MAPBITS - shift;
 
     // The player and the origin, in MAPBITS fixed point.
-    const fixed_t mx = _g->player.mo->x >> FRACTOMAPBITS;
-    const fixed_t my = _g->player.mo->y >> FRACTOMAPBITS;
+    const fixed_t mx = DISPLAYPLAYER.mo->x >> FRACTOMAPBITS;
+    const fixed_t my = DISPLAYPLAYER.mo->y >> FRACTOMAPBITS;
 
     t->px = mx >> MAPBITS;
     t->py = my >> MAPBITS;
@@ -833,7 +833,7 @@ static __attribute__((noinline)) void AM_drawWalls(void)
 
     AM_setupTransform(&t);
 
-    const bool allmap = _g->player.powers[pw_allmap] != 0;
+    const bool allmap = DISPLAYPLAYER.powers[pw_allmap] != 0;
 
     // The map area (MAPBITS fixed point) a line must touch to be drawn.
     fixed_t x0 = _g->m_x, x1 = _g->m_x2;
@@ -845,8 +845,8 @@ static __attribute__((noinline)) void AM_drawWalls(void)
         // a line on screen is no further away than the furthest window
         // corner. max + min/2 is never less than the hypotenuse, and a
         // map unit of slack covers rounding in the transform.
-        const fixed_t px = _g->player.mo->x >> FRACTOMAPBITS;
-        const fixed_t py = _g->player.mo->y >> FRACTOMAPBITS;
+        const fixed_t px = DISPLAYPLAYER.mo->x >> FRACTOMAPBITS;
+        const fixed_t py = DISPLAYPLAYER.mo->y >> FRACTOMAPBITS;
 
         const fixed_t dx = (x1 - px) > (px - x0) ? (x1 - px) : (px - x0);
         const fixed_t dy = (y1 - py) > (py - y0) ? (y1 - py) : (py - y0);
@@ -1048,7 +1048,7 @@ static void AM_drawLineCharacter(const mline_t* lineguy, int lineguylines, fixed
     int   i;
     mline_t l;
 
-    if (_g->automapmode & am_rotate) angle -= _g->player.mo->angle - ANG90; // cph
+    if (_g->automapmode & am_rotate) angle -= DISPLAYPLAYER.mo->angle - ANG90; // cph
 
     for (i=0;i<lineguylines;i++)
     {
@@ -1102,10 +1102,10 @@ static void AM_drawPlayers(void)
                 player_arrow,
                 NUMPLYRLINES,
                 0,
-                _g->player.mo->angle,
+                DISPLAYPLAYER.mo->angle,
                 mapcolor_sngl,      //jff color
-                _g->player.mo->x >> FRACTOMAPBITS,//e6y
-                _g->player.mo->y >> FRACTOMAPBITS);//e6y
+                DISPLAYPLAYER.mo->x >> FRACTOMAPBITS,//e6y
+                DISPLAYPLAYER.mo->y >> FRACTOMAPBITS);//e6y
 
 }
 

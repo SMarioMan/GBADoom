@@ -179,6 +179,12 @@ typedef struct player_s
   // True if secret level has been done.
   bool             didsecret;
 
+  // Multiplayer / deathmatch state (scalar frags avoids 64x64 matrix in EWRAM).
+  short               frags;
+  short               deaths;
+  unsigned char       turnheld;   // per-player accelerative turning for deterministic lockstep
+  unsigned char       playernum;
+
 } player_t;
 
 
@@ -191,9 +197,11 @@ typedef struct
   bool     in;     // whether the player is in game
 
   // Player stats, kills, collected items etc.
-  int         skills;
-  int         sitems;
-  int         ssecret;
+  short       skills;
+  short       sitems;
+  short       ssecret;
+  short       frags;
+  short       deaths;
   int         stime;
 } wbplayerstruct_t;
 

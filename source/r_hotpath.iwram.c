@@ -807,6 +807,56 @@ static void R_DrawVisSpriteHiRes(const vissprite_t* vis, draw_column_vars_t* dcv
 // R_DrawVisSprite
 //  mfloorclip and mceilingclip should also be set.
 //
+// 7 non-green armor ramps (remapping Doom palette green indices 112..127).
+static const byte kPlayerColorMap[7][16] = {
+    // 1: Indigo / Grey (96..111)
+    { 96, 97, 98, 99,100,101,102,103,104,105,106,107,108,109,110,111},
+    // 2: Brown (64..79)
+    { 64, 65, 66, 67, 68, 69, 70, 71, 72, 73, 74, 75, 76, 77, 78, 79},
+    // 3: Red (176..191)
+    {176,177,178,179,180,181,182,183,184,185,186,187,188,189,190,191},
+    // 4: Blue (192..207)
+    {192,193,194,195,196,197,198,199,200,201,202,203,204,205,206,207},
+    // 5: Orange / Gold (208..223)
+    {208,209,210,211,212,213,214,215,216,217,218,219,220,221,222,223},
+    // 6: Dark Grey / Steel (80..95)
+    { 80, 81, 82, 83, 84, 85, 86, 87, 88, 89, 90, 91, 92, 93, 94, 95},
+    // 7: Tan / Olive (128..143)
+    {128,129,130,131,132,133,134,135,136,137,138,139,140,141,142,143},
+};
+
+static const byte *sActivePlayerTrans;
+
+static void R_DrawTranslatedColumn(const draw_column_vars_t *dcvars)
+{
+    int count = (dcvars->yh - dcvars->yl) + 1;
+    if (count <= 0)
+        return;
+
+    unsigned short *dest = drawvars.byte_topleft + ScreenYToOffset(dcvars->yl) + dcvars->x;
+    const byte *source = dcvars->source;
+    const byte *colormap = dcvars->colormap;
+    const byte *trans = sActivePlayerTrans;
+    const unsigned int fracstep = dcvars->iscale << COLEXTRABITS;
+    unsigned int frac = (dcvars->texturemid + (dcvars->yl - centery) * dcvars->iscale) << COLEXTRABITS;
+
+    while (count--)
+    {
+        byte px = source[frac >> COLBITS];
+        if ((unsigned int)(px - 112u) < 16u)
+            px = trans[px - 112u];
+        pixel *d = (pixel *)dest;
+#ifdef GBA
+        *d = colormap[px];
+#else
+        unsigned int color = colormap[px];
+        *d = (color | (color << 8));
+#endif
+        dest += SCREENWIDTH;
+        frac += fracstep;
+    }
+}
+
 // CPhipps - new wad lump handling, *'s to const*'s
 static void R_DrawVisSprite(const vissprite_t *vis)
 {
@@ -819,11 +869,18 @@ static void R_DrawVisSprite(const vissprite_t *vis)
 
     dcvars.colormap = vis->colormap;
 
+    unsigned int pcolor = (vis->mobjflags >> 26) & 7u;
+
     // killough 4/11/98: rearrange and handle translucent sprites
     // mixed with translucent/non-translucenct 2s normals
 
     if (!dcvars.colormap)   // NULL colormap = shadow draw
         colfunc = R_DrawFuzzColumn;    // killough 3/14/98
+    else if (pcolor)
+    {
+        sActivePlayerTrans = kPlayerColorMap[pcolor - 1u];
+        colfunc = R_DrawTranslatedColumn;
+    }
 
     // proff 11/06/98: Changed for high-res
     dcvars.iscale = vis->iscale;
@@ -833,8 +890,8 @@ static void R_DrawVisSprite(const vissprite_t *vis)
     spryscale = vis->scale;
     sprtopscreen = centeryfrac - FixedMul(dcvars.texturemid, spryscale);
 
-    //Shadows are always low detail (see R_SpriteSamples).
-    if (highDetail && dcvars.colormap)
+    //Shadows and translated player sprites use low-detail column loop.
+    if (highDetail && dcvars.colormap && !pcolor)
     {
         R_DrawVisSpriteHiRes(vis, &dcvars);
         return;
@@ -1204,7 +1261,7 @@ static void R_DrawPSprite (pspdef_t *psp, int lightlevel)
     tx += patch->width<<FRACBITS;
     const fixed_t xr = centerxfrac + FixedMul (tx, pspritescale);
 
-    const bool shadow = _g->player.powers[pw_invisibility] > 4*32 || _g->player.powers[pw_invisibility] & 8;
+    const bool shadow = DISPLAYPLAYER.powers[pw_invisibility] > 4*32 || DISPLAYPLAYER.powers[pw_invisibility] & 8;
 
     fixed_t sample1, sample2;
     R_SpriteSamples(highDetail && !shadow, &sample1, &sample2);
@@ -1271,7 +1328,7 @@ static void R_DrawPSprite (pspdef_t *psp, int lightlevel)
 static void R_DrawPlayerSprites(void)
 {
 
-  int i, lightlevel = _g->player.mo->sector->lightlevel;
+  int i, lightlevel = DISPLAYPLAYER.mo->sector->lightlevel;
   pspdef_t *psp;
 
   // clip to screen bounds
@@ -1279,7 +1336,7 @@ static void R_DrawPlayerSprites(void)
   mceilingclip = oam_spare->negonearray;
 
   // add all active psprites
-  for (i=0, psp=_g->player.psprites; i<NUMPSPRITES; i++,psp++)
+  for (i=0, psp=DISPLAYPLAYER.psprites; i<NUMPSPRITES; i++,psp++)
     if (psp->state)
       R_DrawPSprite (psp, lightlevel);
 }
@@ -1834,7 +1891,9 @@ static void R_ProjectSprite (mobj_t* thing, int lightlevel)
     if(!vis)
         return;
 
-    vis->mobjflags = thing->flags;
+    vis->mobjflags = thing->flags & ~(7u << 26);
+    if (thing->playerid)
+        vis->mobjflags |= (((unsigned int)(thing->playerid - 1u) & 7u) << 26);
     // proff 11/06/98: Changed for high-res
     vis->scale = FixedDiv(projectiony, tz);
     vis->iscale = tz >> 7;

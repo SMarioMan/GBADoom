@@ -335,10 +335,10 @@ void P_SetupLevel(int episode, int map)
     _g->wminfo.partime = 180;
 
     for (i=0; i<MAXPLAYERS; i++)
-        _g->player.killcount = _g->player.secretcount = _g->player.itemcount = 0;
-
-    // Initial height of PointOfView will be set by player think.
-    _g->player.viewz = 1;
+    {
+        _g->players[i].killcount = _g->players[i].secretcount = _g->players[i].itemcount = 0;
+        _g->players[i].viewz = 1;
+    }
 
     // Make sure all sounds are stopped before Z_FreeTags.
     S_Start();
@@ -391,16 +391,50 @@ void P_SetupLevel(int episode, int map)
 
     /* cph - reset all multiplayer starts */
     memset(_g->playerstarts,0,sizeof(_g->playerstarts));
+    memset(_g->deathmatchstarts,0,sizeof(_g->deathmatchstarts));
+    _g->num_dm_starts = 0;
+    memset(_g->bodyque,0,sizeof(_g->bodyque));
+    _g->bodyqueslot = 0;
+    _g->iquehead = _g->iquetail = 0;
 
     for (i = 0; i < MAXPLAYERS; i++)
-        _g->player.mo = NULL;
+        _g->players[i].mo = NULL;
 
     P_MapStart();
 
     P_LoadThings(lumpnum+ML_THINGS);
 
+    // If deathmatch, randomly spawn all active players across DM starts.
+    if (_g->deathmatch)
     {
-        if (_g->playeringame && !_g->player.mo)
+        for (i = 0; i < MAXPLAYERS; i++)
+        {
+            if (_g->playeringame[i])
+            {
+                _g->players[i].mo = NULL;
+                G_DeathMatchSpawnPlayer(i);
+            }
+        }
+    }
+    else
+    {
+        for (i = 0; i < MAXPLAYERS; i++)
+        {
+            if (_g->playeringame[i] && !_g->players[i].mo)
+            {
+                // Spawn extra co-op players on player 1-4 starts if needed.
+                mapthing_t start = _g->playerstarts[i & 3];
+                if (!start.options)
+                    start = _g->playerstarts[0];
+                start.type = i + 1;
+                P_SpawnPlayer(&start);
+            }
+        }
+    }
+
+    for (i = 0; i < MAXPLAYERS; i++)
+    {
+        if (_g->playeringame[i] && !_g->players[i].mo)
             I_Error("P_SetupLevel: missing player %d start\n", i+1);
     }
 

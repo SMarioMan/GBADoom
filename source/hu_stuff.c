@@ -40,7 +40,7 @@
 #include "w_wad.h"
 #include "dstrings.h"
 #include "lprintf.h"
-
+#include "m_menu.h"
 
 #include "global_data.h"
 
@@ -257,6 +257,25 @@ void HU_Drawer(void)
 
 
     HUlib_drawSText(&_g->w_message);
+
+    if (_g->deathmatch)
+    {
+        int my_frags = DISPLAYPLAYER.frags;
+        int rank = 1;
+        for (int i = 0; i < MAXPLAYERS; i++)
+        {
+            if (_g->playeringame[i] && _g->players[i].frags > my_frags)
+                rank++;
+        }
+
+        char hudbuf[32];
+        snprintf(hudbuf, sizeof(hudbuf), "P%02d F:%d #%d/%d",
+                 (int)_g->displayplayer + 1, my_frags, rank, (int)_g->numplayers);
+        M_WriteText(236 - M_StringWidth(hudbuf), 2, hudbuf);
+
+        if (_g->dm_obituary_tics > 0 && _g->dm_obituary[0])
+            M_WriteText(4, 12, _g->dm_obituary);
+    }
 }
 
 //
@@ -285,7 +304,10 @@ void HU_Erase(void)
 
 void HU_Ticker(void)
 {
-    player_t* plr = &_g->player;        // killough 3/7/98
+    player_t* plr = &DISPLAYPLAYER;        // killough 3/7/98
+
+    if (_g->dm_obituary_tics > 0)
+        _g->dm_obituary_tics--;
 
     // tick down message counter if message is up
     if (_g->message_counter && !--_g->message_counter)

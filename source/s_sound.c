@@ -198,12 +198,12 @@ void S_StartSoundAtVolume(mobj_t *origin, int sfx_id, int volume)
     // Check to see if it is audible, modify the params
     // killough 3/7/98, 4/25/98: code rearranged slightly
 
-    if (!origin || origin == _g->player.mo)
+    if (!origin || origin == DISPLAYPLAYER.mo)
     {
         volume *= 8;
     }
     else
-        if (!S_AdjustSoundParams(_g->player.mo, origin, &volume, &sep))
+        if (!S_AdjustSoundParams(DISPLAYPLAYER.mo, origin, &volume, &sep))
             return;
 
     // kill old sound

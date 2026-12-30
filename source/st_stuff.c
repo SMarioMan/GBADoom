@@ -73,7 +73,7 @@ static int ST_calcPainOffset(void)
 {
     static int lastcalc;
     static int oldhealth = -1;
-    int health = _g->player.health > 100 ? 100 : _g->player.health;
+    int health = DISPLAYPLAYER.health > 100 ? 100 : DISPLAYPLAYER.health;
 
     if (health != oldhealth)
     {
@@ -102,7 +102,7 @@ static void ST_updateFaceWidget(void)
     if (priority < 10)
     {
         // dead
-        if (!_g->player.health)
+        if (!DISPLAYPLAYER.health)
         {
             priority = 9;
             _g->st_faceindex = ST_DEADFACE;
@@ -112,17 +112,17 @@ static void ST_updateFaceWidget(void)
 
     if (priority < 9)
     {
-        if (_g->player.bonuscount)
+        if (DISPLAYPLAYER.bonuscount)
         {
             // picking up bonus
             doevilgrin = false;
 
             for (i=0;i<NUMWEAPONS;i++)
             {
-                if (_g->oldweaponsowned[i] != _g->player.weaponowned[i])
+                if (_g->oldweaponsowned[i] != DISPLAYPLAYER.weaponowned[i])
                 {
                     doevilgrin = true;
-                    _g->oldweaponsowned[i] = _g->player.weaponowned[i];
+                    _g->oldweaponsowned[i] = DISPLAYPLAYER.weaponowned[i];
                 }
             }
             if (doevilgrin)
@@ -139,7 +139,7 @@ static void ST_updateFaceWidget(void)
     //Restore the face looking at enemies direction in this SVN... Cause it's handy! ~Kippykip
     if (priority < 8)
     {
-        if (_g->player.damagecount && _g->player.attacker && _g->player.attacker != _g->player.mo)
+        if (DISPLAYPLAYER.damagecount && DISPLAYPLAYER.attacker && DISPLAYPLAYER.attacker != DISPLAYPLAYER.mo)
         {
             // being attacked
             priority = 7;
@@ -147,28 +147,28 @@ static void ST_updateFaceWidget(void)
             // haleyjd 10/12/03: classic DOOM problem of missing OUCH face
             // was due to inversion of this test:
             // if(plyr->health - st_oldhealth > ST_MUCHPAIN)
-            if(_g->st_oldhealth - _g->player.health > ST_MUCHPAIN)
+            if(_g->st_oldhealth - DISPLAYPLAYER.health > ST_MUCHPAIN)
             {
                 _g->st_facecount = ST_TURNCOUNT;
                 _g->st_faceindex = ST_calcPainOffset() + ST_OUCHOFFSET;
             }
             else
             {
-                badguyangle = R_PointToAngle2(_g->player.mo->x,
-                                              _g->player.mo->y,
-                                              _g->player.attacker->x,
-                                              _g->player.attacker->y);
+                badguyangle = R_PointToAngle2(DISPLAYPLAYER.mo->x,
+                                              DISPLAYPLAYER.mo->y,
+                                              DISPLAYPLAYER.attacker->x,
+                                              DISPLAYPLAYER.attacker->y);
 
-                if (badguyangle > _g->player.mo->angle)
+                if (badguyangle > DISPLAYPLAYER.mo->angle)
                 {
                     // whether right or left
-                    diffang = badguyangle - _g->player.mo->angle;
+                    diffang = badguyangle - DISPLAYPLAYER.mo->angle;
                     i = diffang > ANG180;
                 }
                 else
                 {
                     // whether left or right
-                    diffang = _g->player.mo->angle - badguyangle;
+                    diffang = DISPLAYPLAYER.mo->angle - badguyangle;
                     i = diffang <= ANG180;
                 } // confusing, aint it?
 
@@ -197,12 +197,12 @@ static void ST_updateFaceWidget(void)
 
     if (priority < 7)
     {
-        if (_g->player.damagecount)
+        if (DISPLAYPLAYER.damagecount)
         {
             // haleyjd 10/12/03: classic DOOM problem of missing OUCH face
             // was due to inversion of this test:
             // if(plyr->health - st_oldhealth > ST_MUCHPAIN)
-            if(_g->st_oldhealth - _g->player.health > ST_MUCHPAIN)
+            if(_g->st_oldhealth - DISPLAYPLAYER.health > ST_MUCHPAIN)
             {
                 priority = 7;
                 _g->st_facecount = ST_TURNCOUNT;
@@ -221,7 +221,7 @@ static void ST_updateFaceWidget(void)
     if (priority < 6)
     {
         // rapid firing
-        if (_g->player.attackdown)
+        if (DISPLAYPLAYER.attackdown)
         {
             if (lastattackdown==-1)
                 lastattackdown = ST_RAMPAGEDELAY;
@@ -241,8 +241,8 @@ static void ST_updateFaceWidget(void)
     if (priority < 5)
     {
         // invulnerability
-        if ((_g->player.cheats & CF_GODMODE)
-                || _g->player.powers[pw_invulnerability])
+        if ((DISPLAYPLAYER.cheats & CF_GODMODE)
+                || DISPLAYPLAYER.powers[pw_invulnerability])
         {
             priority = 4;
 
@@ -271,10 +271,10 @@ static const int* ST_readyAmmo(void)
 
     if(_g->fps_show)
         return (const int*)&_g->fps_framerate;
-    else if (weaponinfo[_g->player.readyweapon].ammo == am_noammo)
+    else if (weaponinfo[DISPLAYPLAYER.readyweapon].ammo == am_noammo)
         return &largeammo;
     else
-        return &_g->player.ammo[weaponinfo[_g->player.readyweapon].ammo];
+        return &DISPLAYPLAYER.ammo[weaponinfo[DISPLAYPLAYER.readyweapon].ammo];
 }
 
 static void ST_updateWidgets(void)
@@ -286,12 +286,12 @@ static void ST_updateWidgets(void)
     // update keycard multiple widgets
     for (i=0;i<3;i++)
     {
-        _g->keyboxes[i] = _g->player.cards[i] ? i : -1;
+        _g->keyboxes[i] = DISPLAYPLAYER.cards[i] ? i : -1;
 
         //jff 2/24/98 select double key
         //killough 2/28/98: preserve traditional keys by config option
 
-        if (_g->player.cards[i+3])
+        if (DISPLAYPLAYER.cards[i+3])
             _g->keyboxes[i] = i+3;
     }
 
@@ -303,19 +303,19 @@ void ST_Ticker(void)
 {
     _g->st_randomnumber = M_Random();
     ST_updateWidgets();
-    _g->st_oldhealth = _g->player.health;
+    _g->st_oldhealth = DISPLAYPLAYER.health;
 }
 
 
 static void ST_doPaletteStuff(void)
 {
     int         palette;
-    int cnt = _g->player.damagecount;
+    int cnt = DISPLAYPLAYER.damagecount;
 
-    if (_g->player.powers[pw_strength])
+    if (DISPLAYPLAYER.powers[pw_strength])
     {
         // slowly fade the berzerk out
-        int bzc = 12 - (_g->player.powers[pw_strength]>>6);
+        int bzc = 12 - (DISPLAYPLAYER.powers[pw_strength]>>6);
         if (bzc > cnt)
             cnt = bzc;
     }
@@ -333,15 +333,15 @@ static void ST_doPaletteStuff(void)
         palette += STARTREDPALS;
     }
     else
-        if (_g->player.bonuscount)
+        if (DISPLAYPLAYER.bonuscount)
         {
-            palette = (_g->player.bonuscount+7)>>3;
+            palette = (DISPLAYPLAYER.bonuscount+7)>>3;
             if (palette >= NUMBONUSPALS)
                 palette = NUMBONUSPALS-1;
             palette += STARTBONUSPALS;
         }
         else
-            if (_g->player.powers[pw_ironfeet] > 4*32 || _g->player.powers[pw_ironfeet] & 8)
+            if (DISPLAYPLAYER.powers[pw_ironfeet] > 4*32 || DISPLAYPLAYER.powers[pw_ironfeet] & 8)
                 palette = RADIATIONPAL;
             else
                 palette = 0;
@@ -491,7 +491,7 @@ static void ST_initData(void)
     _g->st_oldhealth = -1;
 
     for (i=0;i<NUMWEAPONS;i++)
-        _g->oldweaponsowned[i] = _g->player.weaponowned[i];
+        _g->oldweaponsowned[i] = DISPLAYPLAYER.weaponowned[i];
 
     for (i=0;i<3;i++)
         _g->keyboxes[i] = -1;
@@ -517,7 +517,7 @@ static void ST_createWidgets(void)
                   ST_HEALTHX,
                   ST_HEALTHY,
                   _g->tallnum,
-                  &_g->player.health,
+                  &DISPLAYPLAYER.health,
                   ST_HEALTHWIDTH);
 
     // armor percentage - should be colored later
@@ -525,7 +525,7 @@ static void ST_createWidgets(void)
                   ST_ARMORX,
                   ST_ARMORY,
                   _g->tallnum,
-                  &_g->player.armorpoints,
+                  &DISPLAYPLAYER.armorpoints,
                   ST_ARMORWIDTH);
 
     // weapons owned
@@ -535,7 +535,7 @@ static void ST_createWidgets(void)
                            ST_ARMSX+(i%3)*ST_ARMSXSPACE,
                            ST_ARMSY+(i/3)*ST_ARMSYSPACE,
                            _g->arms[i], 2,
-                           &_g->player.weaponowned[i+1]);
+                           &DISPLAYPLAYER.weaponowned[i+1]);
     }
 
     // keyboxes 0-2
@@ -562,28 +562,28 @@ static void ST_createWidgets(void)
                   ST_AMMO0X,
                   ST_AMMO0Y,
                   _g->shortnum,
-                  &_g->player.ammo[0],
+                  &DISPLAYPLAYER.ammo[0],
                   ST_AMMO0WIDTH);
 
     STlib_initNum(&_g->w_ammo[1],
                   ST_AMMO1X,
                   ST_AMMO1Y,
                   _g->shortnum,
-                  &_g->player.ammo[1],
+                  &DISPLAYPLAYER.ammo[1],
                   ST_AMMO1WIDTH);
 
     STlib_initNum(&_g->w_ammo[2],
                   ST_AMMO2X,
                   ST_AMMO2Y,
                   _g->shortnum,
-                  &_g->player.ammo[2],
+                  &DISPLAYPLAYER.ammo[2],
                   ST_AMMO2WIDTH);
 
     STlib_initNum(&_g->w_ammo[3],
                   ST_AMMO3X,
                   ST_AMMO3Y,
                   _g->shortnum,
-                  &_g->player.ammo[3],
+                  &DISPLAYPLAYER.ammo[3],
                   ST_AMMO3WIDTH);
 
     // max ammo count (all four kinds)
@@ -591,28 +591,28 @@ static void ST_createWidgets(void)
                   ST_MAXAMMO0X,
                   ST_MAXAMMO0Y,
                   _g->shortnum,
-                  &_g->player.maxammo[0],
+                  &DISPLAYPLAYER.maxammo[0],
                   ST_MAXAMMO0WIDTH);
 
     STlib_initNum(&_g->w_maxammo[1],
                   ST_MAXAMMO1X,
                   ST_MAXAMMO1Y,
                   _g->shortnum,
-                  &_g->player.maxammo[1],
+                  &DISPLAYPLAYER.maxammo[1],
                   ST_MAXAMMO1WIDTH);
 
     STlib_initNum(&_g->w_maxammo[2],
                   ST_MAXAMMO2X,
                   ST_MAXAMMO2Y,
                   _g->shortnum,
-                  &_g->player.maxammo[2],
+                  &DISPLAYPLAYER.maxammo[2],
                   ST_MAXAMMO2WIDTH);
 
     STlib_initNum(&_g->w_maxammo[3],
                   ST_MAXAMMO3X,
                   ST_MAXAMMO3Y,
                   _g->shortnum,
-                  &_g->player.maxammo[3],
+                  &DISPLAYPLAYER.maxammo[3],
                   ST_MAXAMMO3WIDTH);
 
     // faces

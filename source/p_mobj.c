@@ -714,6 +714,26 @@ mobj_t* P_SpawnMobj(fixed_t x,fixed_t y,fixed_t z,mobjtype_t type)
 
 void P_RemoveMobj (mobj_t* mobj)
 {
+    if (_g->deathmatch == 2 &&
+        (mobj->flags & MF_SPECIAL) &&
+        !(mobj->flags & MF_DROPPED) &&
+        mobj->type != MT_INV &&
+        mobj->type != MT_INS)
+    {
+        int next = (_g->iquehead + 1) & (ITEMQUESIZE - 1);
+        if (next != _g->iquetail)
+        {
+            mapthing_t *mt = &_g->itemrespawnque[_g->iquehead];
+            mt->x = (short)(mobj->x >> FRACBITS);
+            mt->y = (short)(mobj->y >> FRACBITS);
+            mt->angle = (short)((mobj->angle / ANG45) * 45);
+            mt->type = (short)mobjinfo[mobj->type].doomednum;
+            mt->options = 1;
+            _g->itemrespawntime[_g->iquehead] = _g->leveltime;
+            _g->iquehead = next;
+        }
+    }
+
     P_UnsetThingPosition (mobj);
 
     // stop any playing sound
@@ -882,6 +902,43 @@ static PUREFUNC int P_FindDoomedNum(int type)
 
 void P_RespawnSpecials (void)
 {
+    fixed_t x, y, z;
+    mobj_t *mo;
+    mapthing_t *mthing;
+    int i;
+
+    if (_g->deathmatch != 2)
+        return;
+
+    if (_g->iquehead == _g->iquetail)
+        return;
+
+    // wait at least 30 seconds
+    if (_g->leveltime - _g->itemrespawntime[_g->iquetail] < 30 * TICRATE)
+        return;
+
+    mthing = &_g->itemrespawnque[_g->iquetail];
+    x = mthing->x << FRACBITS;
+    y = mthing->y << FRACBITS;
+
+    // spawn a teleport fog at the new spot
+    sector_t *sec = R_PointInSector(x, y);
+    mo = P_SpawnMobj(x, y, sec->floorheight, MT_IFOG);
+    S_StartSound(mo, sfx_itmbk);
+
+    i = P_FindDoomedNum(mthing->type);
+    if (i != NUMMOBJTYPES)
+    {
+        if (mobjinfo[i].flags & MF_SPAWNCEILING)
+            z = ONCEILINGZ;
+        else
+            z = ONFLOORZ;
+
+        mo = P_SpawnMobj(x, y, z, (mobjtype_t)i);
+        mo->angle = ANG45 * (mthing->angle / 45);
+    }
+
+    _g->iquetail = (_g->iquetail + 1) & (ITEMQUESIZE - 1);
 }
 
 //
@@ -898,16 +955,20 @@ void P_SpawnPlayer (const mapthing_t* mthing)
     fixed_t   y;
     fixed_t   z;
     mobj_t*   mobj;
+    int       pnum = mthing->type - 1;
 
-    // not playing?
-
-    if (!_g->playeringame)
+    if (pnum < 0 || pnum >= MAXPLAYERS)
         return;
 
-    p = &_g->player;
+    // not playing?
+    if (!_g->playeringame[pnum])
+        return;
+
+    p = &_g->players[pnum];
+    p->playernum = (unsigned char)pnum;
 
     if (p->playerstate == PST_REBORN)
-        G_PlayerReborn ();
+        G_PlayerReborn (pnum);
 
     /* cph 2001/08/14 - use the options field of memorised player starts to
    * indicate whether the start really exists in the level.
@@ -920,7 +981,9 @@ void P_SpawnPlayer (const mapthing_t* mthing)
     z    = ONFLOORZ;
     mobj = P_SpawnMobj (x,y,z, MT_PLAYER);
 
-    // set color translations for player sprites
+    // O(1) player lookup and color index
+    mobj->playerid   = (unsigned char)(pnum + 1);
+    p->colormap      = pnum & 7;
 
     mobj->angle      = ANG45 * (mthing->angle/45);
     mobj->health     = p->health;
@@ -941,8 +1004,14 @@ void P_SpawnPlayer (const mapthing_t* mthing)
 
     P_SetupPsprites (p);
 
+    // give all cards in death match mode
+    if (_g->deathmatch)
+    {
+        for (int i = 0; i < NUMCARDS; i++)
+            p->cards[i] = true;
+    }
 
-    if (mthing->type-1 == 0)
+    if (pnum == _g->displayplayer)
     {
         ST_Start(); // wake up the status bar
         HU_Start(); // wake up the heads up text
@@ -1020,21 +1089,33 @@ void P_SpawnMapThing (const mapthing_t* mthing)
         options &= MTF_EASY|MTF_NORMAL|MTF_HARD|MTF_AMBUSH|MTF_NOTSINGLE;
     }
 
-    // check for players specially
-
-    //Only care about start spot for player 1.
-    if(mthing->type == 1)
+    // Save deathmatch start positions (type == 11)
+    if (mthing->type == 11)
     {
-        _g->playerstarts[0] = *mthing;
-        _g->playerstarts[0].options = 1;
-        P_SpawnPlayer (&_g->playerstarts[0]);
+        if (_g->num_dm_starts < MAX_DM_STARTS)
+        {
+            _g->deathmatchstarts[_g->num_dm_starts] = *mthing;
+            _g->deathmatchstarts[_g->num_dm_starts].options = 1;
+            _g->num_dm_starts++;
+        }
+        return;
+    }
+
+    // check for players specially (types 1..4)
+    if (mthing->type >= 1 && mthing->type <= 4)
+    {
+        int idx = mthing->type - 1;
+        _g->playerstarts[idx] = *mthing;
+        _g->playerstarts[idx].options = 1;
+        if (!_g->deathmatch)
+            P_SpawnPlayer (&_g->playerstarts[idx]);
         return;
     }
 
     // check for apropriate skill level
 
     /* jff "not single" thing flag */
-    if (options & MTF_NOTSINGLE)
+    if (!_g->netgame && (options & MTF_NOTSINGLE))
         return;
 
     // killough 11/98: simplify
@@ -1054,6 +1135,10 @@ void P_SpawnMapThing (const mapthing_t* mthing)
     // warning message for the player.
 
     if (i == NUMMOBJTYPES)
+        return;
+
+    // Suppress monsters when nomonsters is active (default in DM)
+    if (_g->nomonsters && (i == MT_SKULL || (mobjinfo[i].flags & MF_COUNTKILL)))
         return;
 
     x = mthing->x << FRACBITS;
@@ -1250,9 +1335,9 @@ void P_SpawnPlayerMissile(mobj_t* source,mobjtype_t type)
 
 struct player_s* P_MobjIsPlayer(const mobj_t* mobj)
 {
-    if(mobj == _g->player.mo)
+    if (mobj && mobj->playerid && mobj->playerid <= MAXPLAYERS)
     {
-        return &_g->player;
+        return &_g->players[mobj->playerid - 1];
     }
 
     return NULL;

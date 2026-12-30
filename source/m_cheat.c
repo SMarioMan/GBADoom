@@ -99,36 +99,36 @@ bool C_Responder (event_t *ev)
 
 static void cheat_god()
 {
-    _g->player.cheats ^= CF_GODMODE;
+    CONSOLEPLAYER.cheats ^= CF_GODMODE;
 
-    if(_g->player.cheats & CF_GODMODE)
+    if(CONSOLEPLAYER.cheats & CF_GODMODE)
     {
-        _g->player.health = god_health;
+        CONSOLEPLAYER.health = god_health;
 
-        _g->player.message = D_TEXT(STSTR_DQDON);
+        CONSOLEPLAYER.message = D_TEXT(STSTR_DQDON);
     }
     else
     {
-        _g->player.message = D_TEXT(STSTR_DQDOFF);
+        CONSOLEPLAYER.message = D_TEXT(STSTR_DQDOFF);
 
     }
 }
 
 static void cheat_choppers()
 {
-    _g->player.weaponowned[wp_chainsaw] = true;
-    _g->player.pendingweapon = wp_chainsaw;
+    CONSOLEPLAYER.weaponowned[wp_chainsaw] = true;
+    CONSOLEPLAYER.pendingweapon = wp_chainsaw;
 
-    P_GivePower(&_g->player, pw_invulnerability);
+    P_GivePower(&CONSOLEPLAYER, pw_invulnerability);
 
-    _g->player.message = D_TEXT(STSTR_CHOPPERS);
+    CONSOLEPLAYER.message = D_TEXT(STSTR_CHOPPERS);
 }
 
 static void cheat_idkfa()
 {
     int i;
 
-    player_t* plyr = &_g->player;
+    player_t* plyr = &CONSOLEPLAYER;
 
     if (!plyr->backpack)
     {
@@ -160,7 +160,7 @@ static void cheat_idkfa()
 static void cheat_ammo()
 {
     int i;
-    player_t* plyr = &_g->player;
+    player_t* plyr = &CONSOLEPLAYER;
 
     if (!plyr->backpack)
     {
@@ -188,42 +188,42 @@ static void cheat_ammo()
 
 static void cheat_noclip()
 {
-    _g->player.cheats ^= CF_NOCLIP;
+    CONSOLEPLAYER.cheats ^= CF_NOCLIP;
 
-    if(_g->player.cheats & CF_NOCLIP)
+    if(CONSOLEPLAYER.cheats & CF_NOCLIP)
     {
-        _g->player.message = D_TEXT(STSTR_NCON);
+        CONSOLEPLAYER.message = D_TEXT(STSTR_NCON);
     }
     else
     {
-        _g->player.message = D_TEXT(STSTR_NCOFF);
+        CONSOLEPLAYER.message = D_TEXT(STSTR_NCOFF);
 
     }
 }
 
 static void cheat_invincibility()
 {
-    P_GivePower(&_g->player, pw_invulnerability);
+    P_GivePower(&CONSOLEPLAYER, pw_invulnerability);
 }
 
 static void cheat_beserk()
 {
-    P_GivePower(&_g->player, pw_strength);
+    P_GivePower(&CONSOLEPLAYER, pw_strength);
 }
 
 static void cheat_invisibility()
 {
-    P_GivePower(&_g->player, pw_invisibility);
+    P_GivePower(&CONSOLEPLAYER, pw_invisibility);
 }
 
 static void cheat_map()
 {
-    P_GivePower(&_g->player, pw_allmap);
+    P_GivePower(&CONSOLEPLAYER, pw_allmap);
 }
 
 static void cheat_goggles()
 {
-    P_GivePower(&_g->player, pw_infrared);
+    P_GivePower(&CONSOLEPLAYER, pw_infrared);
 }
 
 static void cheat_exit()
@@ -236,9 +236,9 @@ static void cheat_fps()
     _g->fps_show = !_g->fps_show;
 	if(_g->fps_show)
 	{
-		_g->player.message = STSTR_FPSON;
+		CONSOLEPLAYER.message = STSTR_FPSON;
 	}else
 	{
-		_g->player.message = STSTR_FPSOFF;
+		CONSOLEPLAYER.message = STSTR_FPSOFF;
 	}
 }

@@ -110,7 +110,16 @@ static void I_SoundVBlank(void)
 
     _g->mix_out_index ^= 1;
 
+    // Allow ring-link UART serial/timer1 IRQs to preempt audio mixing so the
+    // 4-byte UART RX FIFO (347 us) never overflows during S_MixFrame.
+    u16 saved_ie = REG_IE;
+    REG_IE = saved_ie & ~IRQ_VBLANK;
+    REG_IME = 1;
+
     S_MixFrame((int8_t*)_g->mix_out[_g->mix_out_index]);
+
+    REG_IME = 0;
+    REG_IE = saved_ie;
 }
 
 static void I_StartAudioDevice(void)

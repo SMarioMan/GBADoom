@@ -203,14 +203,17 @@ void P_Ticker (void)
    * All of this complicated mess is used to preserve demo sync.
    */
 
-    if (_g->menuactive && !_g->demoplayback && _g->player.viewz != 1)
+    if (!_g->netgame && _g->menuactive && !_g->demoplayback && DISPLAYPLAYER.viewz != 1)
         return;
 
     P_MapStart();
     // not if this is an intermission screen
     if(_g->gamestate==GS_LEVEL)
-        if (_g->playeringame)
-            P_PlayerThink(&_g->player);
+    {
+        for (int i = 0; i < MAXPLAYERS; i++)
+            if (_g->playeringame[i])
+                P_PlayerThink(&_g->players[i]);
+    }
 
     P_RunThinkers();
     P_UpdateSpecials();

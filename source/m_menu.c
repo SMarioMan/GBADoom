@@ -52,6 +52,7 @@
 
 #include "global_data.h"
 #include "doom_iwad.h"
+#include "i_ring.h"
 
 static void (*messageRoutine)(int response);
 
@@ -77,6 +78,8 @@ void M_LoadGame(int choice);
 void M_SaveGame(int choice);
 void M_Options(int choice);
 void M_EndGame(int choice);
+void M_RingLobby(int choice);
+void M_DrawRingLobby(void);
 
 
 void M_ChangeMessages(int choice);
@@ -137,16 +140,9 @@ enum
     loadgame,
     savegame,
     options,
+    ringdm,
     main_end
 };
-
-//
-// MainMenu is the definition of what the main menu Screen should look
-// like. Each entry shows that the cursor can land on each item (1), the
-// built-in graphic lump (i.e. "M_NGAME") that should be displayed,
-// the program which takes over when an item is selected, and the hotkey
-// associated with the item.
-//
 
 static const menuitem_t MainMenu[]=
 {
@@ -154,6 +150,7 @@ static const menuitem_t MainMenu[]=
     {1,"M_OPTION",M_Options},
     {1,"M_LOADG", M_LoadGame},
     {1,"M_SAVEG", M_SaveGame},
+    {1,"",        M_RingLobby},
 };
 
 static const menu_t MainDef =
@@ -173,6 +170,208 @@ void M_DrawMainMenu(void)
 {
     // CPhipps - patch drawing updated
     V_DrawNamePatch(94, 2, 0, "M_DOOM");
+    M_WriteText(97, 64 + 4 * LINEHEIGHT + 4, "RING LINK DM");
+}
+
+/////////////////////////////
+//
+// RING-LINK 64P DEATHMATCH LOBBY
+//
+
+static ring_session_cfg_t sLobbyCfg = {
+    .episode    = 1,
+    .map        = 1,
+    .dm_mode    = 2, // Deathmatch 2.0 (Altdeath) default
+    .nomonsters = 1, // No monsters default
+    .fraglimit  = 0, // Unlimited default
+    .ticdup     = 1  // 35 Hz default
+};
+
+static const uint8_t sFragLimits[] = { 0, 5, 10, 15, 25, 50 };
+static uint8_t sFragIdx = 0;
+
+static void M_RingRoleOrStart(int choice)
+{
+    (void)choice;
+    if (!I_RingIsHost())
+    {
+        I_RingBecomeHost();
+        return;
+    }
+
+    if (I_RingGetCount() >= 2)
+    {
+        if (I_RingHostStartMatch(&sLobbyCfg))
+        {
+            G_InitDeathmatch(I_RingGetCount(), 0,
+                             sLobbyCfg.episode, sLobbyCfg.map,
+                             sLobbyCfg.dm_mode, sLobbyCfg.nomonsters,
+                             sLobbyCfg.fraglimit);
+            _g->ring_ticdup = sLobbyCfg.ticdup ? sLobbyCfg.ticdup : 1;
+            M_ClearMenus();
+        }
+    }
+}
+
+static void M_RingChangeMap(int choice)
+{
+    if (_g->gamemode == commercial)
+    {
+        if (choice)
+            sLobbyCfg.map = (sLobbyCfg.map >= 32) ? 1 : (uint8_t)(sLobbyCfg.map + 1);
+        else
+            sLobbyCfg.map = (sLobbyCfg.map <= 1) ? 32 : (uint8_t)(sLobbyCfg.map - 1);
+        sLobbyCfg.episode = 1;
+    }
+    else
+    {
+        uint8_t max_ep = (_g->gamemode == retail) ? 4 : (_g->gamemode == shareware ? 1 : 3);
+        if (choice)
+        {
+            if (++sLobbyCfg.map > 9)
+            {
+                sLobbyCfg.map = 1;
+                if (++sLobbyCfg.episode > max_ep)
+                    sLobbyCfg.episode = 1;
+            }
+        }
+        else
+        {
+            if (sLobbyCfg.map <= 1)
+            {
+                sLobbyCfg.map = 9;
+                sLobbyCfg.episode = (sLobbyCfg.episode <= 1) ? max_ep : (uint8_t)(sLobbyCfg.episode - 1);
+            }
+            else
+            {
+                sLobbyCfg.map--;
+            }
+        }
+    }
+}
+
+static void M_RingChangeMode(int choice)
+{
+    (void)choice;
+    sLobbyCfg.dm_mode = (sLobbyCfg.dm_mode == 2) ? 1 : 2;
+}
+
+static void M_RingChangeMonsters(int choice)
+{
+    (void)choice;
+    sLobbyCfg.nomonsters = sLobbyCfg.nomonsters ? 0 : 1;
+}
+
+static void M_RingChangeFragLimit(int choice)
+{
+    int count = (int)(sizeof(sFragLimits) / sizeof(sFragLimits[0]));
+    if (choice)
+        sFragIdx = (uint8_t)((sFragIdx + 1) % count);
+    else
+        sFragIdx = (uint8_t)((sFragIdx + count - 1) % count);
+    sLobbyCfg.fraglimit = sFragLimits[sFragIdx];
+}
+
+static void M_RingChangeTicdup(int choice)
+{
+    (void)choice;
+    sLobbyCfg.ticdup = (sLobbyCfg.ticdup == 1) ? 2 : 1;
+}
+
+enum
+{
+    ring_start = 0,
+    ring_map,
+    ring_mode,
+    ring_monsters,
+    ring_fraglimit,
+    ring_ticdup_opt,
+    ring_end
+};
+
+static const menuitem_t RingLobbyMenu[] =
+{
+    {1, "", M_RingRoleOrStart},
+    {2, "", M_RingChangeMap},
+    {2, "", M_RingChangeMode},
+    {2, "", M_RingChangeMonsters},
+    {2, "", M_RingChangeFragLimit},
+    {2, "", M_RingChangeTicdup},
+};
+
+static const menu_t RingLobbyDef =
+{
+    ring_end,
+    RingLobbyMenu,
+    M_DrawRingLobby,
+    40, 44,
+    &MainDef, ringdm,
+};
+
+void M_RingLobby(int choice)
+{
+    (void)choice;
+    if (_g->netgame)
+        return;
+    I_RingStartLobby(false);
+    M_SetupNextMenu(&RingLobbyDef);
+}
+
+void M_DrawRingLobby(void)
+{
+    char buf[48];
+    const uint8_t count = I_RingGetCount();
+    const uint8_t id = I_RingGetId();
+    const bool is_host = I_RingIsHost();
+
+    M_WriteText(36, 10, "RING LINK 64P DEATHMATCH");
+
+    if (is_host)
+    {
+        if (count >= 2)
+            snprintf(buf, sizeof(buf), "HOST P01 - RING: %d PLAYERS", (int)count);
+        else
+            snprintf(buf, sizeof(buf), "HOST P01 - SCANNING RING...");
+    }
+    else
+    {
+        if (count >= 2)
+            snprintf(buf, sizeof(buf), "PEER P%02d - RING: %d PLAYERS", (int)id + 1, (int)count);
+        else
+            snprintf(buf, sizeof(buf), "PEER - WAITING FOR HOST...");
+    }
+    M_WriteText(24, 24, buf);
+
+    int y = RingLobbyDef.y + 4;
+    if (!is_host)
+        M_WriteText(40, y, "PRESS A: BECOME HOST");
+    else if (count >= 2)
+        M_WriteText(40, y, "PRESS A: START MATCH!");
+    else
+        M_WriteText(40, y, "WAITING FOR PEERS...");
+
+    y += LINEHEIGHT;
+    if (_g->gamemode == commercial)
+        snprintf(buf, sizeof(buf), "MAP: MAP%02d", (int)sLobbyCfg.map);
+    else
+        snprintf(buf, sizeof(buf), "MAP: E%dM%d", (int)sLobbyCfg.episode, (int)sLobbyCfg.map);
+    M_WriteText(40, y, buf);
+
+    y += LINEHEIGHT;
+    M_WriteText(40, y, sLobbyCfg.dm_mode == 2 ? "MODE: DM 2.0 (ALT)" : "MODE: DM 1.0");
+
+    y += LINEHEIGHT;
+    M_WriteText(40, y, sLobbyCfg.nomonsters ? "MONSTERS: OFF" : "MONSTERS: ON");
+
+    y += LINEHEIGHT;
+    if (sLobbyCfg.fraglimit)
+        snprintf(buf, sizeof(buf), "FRAG LIMIT: %d", (int)sLobbyCfg.fraglimit);
+    else
+        snprintf(buf, sizeof(buf), "FRAG LIMIT: NONE");
+    M_WriteText(40, y, buf);
+
+    y += LINEHEIGHT;
+    M_WriteText(40, y, sLobbyCfg.ticdup == 1 ? "RATE: 35HZ (TICDUP 1)" : "RATE: 17.5HZ (TICDUP 2)");
 }
 
 /////////////////////////////
@@ -746,9 +945,9 @@ void M_ChangeMessages(int)
     _g->showMessages = 1 - _g->showMessages;
 
     if (!_g->showMessages)
-        _g->player.message = MSGOFF; // Ty 03/27/98 - externalized
+        CONSOLEPLAYER.message = MSGOFF; // Ty 03/27/98 - externalized
     else
-        _g->player.message = MSGON ; // Ty 03/27/98 - externalized
+        CONSOLEPLAYER.message = MSGON ; // Ty 03/27/98 - externalized
 
     _g->message_dontfuckwithme = true;
 
@@ -761,9 +960,9 @@ void M_ChangeAlwaysRun(int)
     _g->alwaysRun = 1 - _g->alwaysRun;
 
     if (!_g->alwaysRun)
-        _g->player.message = RUNOFF; // Ty 03/27/98 - externalized
+        CONSOLEPLAYER.message = RUNOFF; // Ty 03/27/98 - externalized
     else
-        _g->player.message = RUNON ; // Ty 03/27/98 - externalized
+        CONSOLEPLAYER.message = RUNON ; // Ty 03/27/98 - externalized
 
     G_SaveSettings();
 }
@@ -773,9 +972,9 @@ void M_ChangeDetail(int)
     _g->highDetail = 1 - _g->highDetail;
 
     if (!_g->highDetail)
-        _g->player.message = LOWDETAIL; // Ty 03/27/98 - externalized
+        CONSOLEPLAYER.message = LOWDETAIL; // Ty 03/27/98 - externalized
     else
-        _g->player.message = HIGHDETAIL ; // Ty 03/27/98 - externalized
+        CONSOLEPLAYER.message = HIGHDETAIL ; // Ty 03/27/98 - externalized
 
     G_SaveSettings();
 }
@@ -1088,6 +1287,8 @@ void M_Drawer (void)
 
 void M_ClearMenus (void)
 {
+    if (!_g->netgame && _g->currentMenu == &RingLobbyDef && I_RingIsActive())
+        I_RingStop();
     _g->menuactive = 0;
     _g->itemOn = 0;
 }
@@ -1097,6 +1298,8 @@ void M_ClearMenus (void)
 //
 void M_SetupNextMenu(const menu_t *menudef)
 {
+    if (!_g->netgame && _g->currentMenu == &RingLobbyDef && menudef != &RingLobbyDef && I_RingIsActive())
+        I_RingStop();
     _g->currentMenu = menudef;
     _g->itemOn = 0;
 }
@@ -1111,6 +1314,22 @@ void M_Ticker (void)
     {
         _g->whichSkull ^= 1;
         _g->skullAnimCounter = 8;
+    }
+
+    if (!_g->netgame && _g->menuactive && _g->currentMenu == &RingLobbyDef)
+    {
+        I_RingLobbyTick();
+        ring_session_cfg_t cfg;
+        if (I_RingMatchStarted(&cfg))
+        {
+            _g->menuactive = 0;
+            _g->itemOn = 0;
+            G_InitDeathmatch(I_RingGetCount(), I_RingGetId(),
+                             cfg.episode, cfg.map,
+                             cfg.dm_mode, cfg.nomonsters,
+                             cfg.fraglimit);
+            _g->ring_ticdup = cfg.ticdup ? cfg.ticdup : 1;
+        }
     }
 }
 

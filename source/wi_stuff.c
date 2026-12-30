@@ -39,6 +39,7 @@
 #include "s_sound.h"
 #include "sounds.h"
 #include "lprintf.h"  // jff 08/03/98 - declaration of lprintf
+#include "m_menu.h"
 
 #include "global_data.h"
 
@@ -913,10 +914,11 @@ void WI_drawStats(void)
 //
 void WI_checkForAccelerate(void)
 {
-    player_t  *player = &_g->player;
-
-    if (_g->playeringame)
+    for (int i = 0; i < MAXPLAYERS; i++)
     {
+        if (!_g->playeringame[i])
+            continue;
+        player_t *player = &_g->players[i];
         if (player->cmd.buttons & BT_ATTACK)
         {
             if (!player->attackdown)
@@ -1012,8 +1014,82 @@ void WI_loadData(void)
 // Args:    none
 // Returns: void
 //
+static void WI_drawDeathmatchStats(void)
+{
+    WI_slamBackground();
+
+    M_WriteText(36, 8, "DEATHMATCH SCOREBOARD");
+
+    // Sort active players by frags descending, deaths ascending
+    uint8_t order[MAXPLAYERS];
+    int count = 0;
+    for (int i = 0; i < MAXPLAYERS; i++)
+    {
+        if (_g->plrs[i].in)
+            order[count++] = (uint8_t)i;
+    }
+
+    for (int i = 1; i < count; i++)
+    {
+        uint8_t key = order[i];
+        int j = i - 1;
+        while (j >= 0)
+        {
+            uint8_t cur = order[j];
+            bool swap = false;
+            if (_g->plrs[cur].frags < _g->plrs[key].frags)
+                swap = true;
+            else if (_g->plrs[cur].frags == _g->plrs[key].frags &&
+                     _g->plrs[cur].deaths > _g->plrs[key].deaths)
+                swap = true;
+            if (!swap)
+                break;
+            order[j + 1] = order[j];
+            j--;
+        }
+        order[j + 1] = key;
+    }
+
+    char line[48];
+    int y = 24;
+    int shown = count < 10 ? count : 10;
+    bool local_shown = false;
+    for (int r = 0; r < shown; r++)
+    {
+        int p = order[r];
+        if (p == _g->consoleplayer)
+            local_shown = true;
+        snprintf(line, sizeof(line), "%s#%02d P%02d  %3d FRAGS  %3d D",
+                 (p == _g->consoleplayer) ? ">" : " ",
+                 r + 1, p + 1, (int)_g->plrs[p].frags, (int)_g->plrs[p].deaths);
+        M_WriteText(16, y, line);
+        y += 11;
+    }
+
+    if (!local_shown)
+    {
+        for (int r = shown; r < count; r++)
+        {
+            if (order[r] == _g->consoleplayer)
+            {
+                int p = order[r];
+                snprintf(line, sizeof(line), ">#%02d P%02d  %3d FRAGS  %3d D",
+                         r + 1, p + 1, (int)_g->plrs[p].frags, (int)_g->plrs[p].deaths);
+                M_WriteText(16, y + 4, line);
+                break;
+            }
+        }
+    }
+}
+
 void WI_Drawer (void)
 {
+    if (_g->deathmatch)
+    {
+        WI_drawDeathmatchStats();
+        return;
+    }
+
     switch (_g->state)
     {
     case StatCount:

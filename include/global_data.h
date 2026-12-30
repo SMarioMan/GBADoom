@@ -168,7 +168,8 @@ skill_t         gameskill;
 int             gameepisode;
 int             gamemap;
 
-player_t        player;
+player_t        players[MAXPLAYERS];
+ticcmd_t        netcmds[MAXPLAYERS];
 
 int             starttime;     // for comparative timing purposes
 
@@ -183,7 +184,7 @@ int             longtics;
 
 // CPhipps - made lots of key/button state vars static
 bool gamekeydown[NUMKEYS];
-int     turnheld;       // for accelerative turning
+int     turnheld;       // for accelerative turning (single-player / local)
 
 gamestate_t prevgamestate;
 
@@ -200,10 +201,23 @@ bool         respawnmonsters;
 
 bool         usergame;      // ok to save / end game
 bool         timingdemo;    // if true, exit with report on completion
-bool         playeringame;
+bool         playeringame[MAXPLAYERS];
 bool         demoplayback;
 bool         singledemo;           // quit after playing a demo from cmdline
 bool         haswolflevels;// jff 4/18/98 wolf levels present
+
+// Multiplayer / 64-player ring-link deathmatch state
+unsigned char consoleplayer;
+unsigned char displayplayer;
+unsigned char numplayers;
+unsigned char netgame;        // 0 = local 1P, 1 = ring-link multiplayer
+unsigned char deathmatch;     // 0 = SP/coop, 1 = DM 1.0, 2 = DM 2.0 (Altdeath)
+unsigned char nomonsters;     // 1 = suppress monster spawns (default in DM)
+unsigned char fraglimit;      // 0 = unlimited, else match ends at fraglimit
+unsigned char ring_ticdup;    // 1 = 35 Hz input exchange, 2 = 17.5 Hz
+unsigned char show_scoreboard;
+char          dm_obituary[48];
+int           dm_obituary_tics;
 
 
 //******************************************************************************
@@ -551,7 +565,15 @@ int rejectlump;// cph - store reject lump num if cached
 const byte *rejectmatrix; // cph - const*
 
 // Maintain single and multi player starting spots.
-mapthing_t playerstarts[MAXPLAYERS];
+mapthing_t playerstarts[4];
+mapthing_t deathmatchstarts[MAX_DM_STARTS];
+int        num_dm_starts;
+mobj_t*    bodyque[BODYQUESIZE];
+int        bodyqueslot;
+mapthing_t itemrespawnque[ITEMQUESIZE];
+int        itemrespawntime[ITEMQUESIZE];
+int        iquehead;
+int        iquetail;
 
 mobj_t*      thingPool;
 unsigned int thingPoolSize;
@@ -845,5 +867,8 @@ extern globals_t* _g;
 #define mobjinfo    (_g->mobjinfo)
 #define weaponinfo  (_g->weaponinfo)
 #define miscinfo    (_g->miscinfo)
+
+#define CONSOLEPLAYER (_g->players[_g->consoleplayer])
+#define DISPLAYPLAYER (_g->players[_g->displayplayer])
 
 #endif // GLOBAL_DATA_H

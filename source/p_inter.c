@@ -138,6 +138,22 @@ static bool P_GiveWeapon(player_t *player, weapontype_t weapon, bool dropped)
     bool gaveammo;
     bool gaveweapon;
 
+    if (_g->deathmatch && !dropped)
+    {
+        // Weapons stay on the map in deathmatch so 64 players can all arm up.
+        if (player->weaponowned[weapon])
+            return false;
+
+        player->bonuscount += BONUSADD;
+        player->weaponowned[weapon] = true;
+        if (weaponinfo[weapon].ammo != am_noammo)
+            P_GiveAmmo (player, weaponinfo[weapon].ammo, 5);
+        player->pendingweapon = weapon;
+        if (player == &DISPLAYPLAYER)
+            S_StartSound (player->mo, sfx_wpnup | PICKUP_SOUND);
+        return false; // do not remove weapon mobj
+    }
+
     if (weaponinfo[weapon].ammo != am_noammo)
     {
         // give one clip with a dropped weapon,
@@ -543,7 +559,7 @@ void P_TouchSpecialThing(mobj_t *special, mobj_t *toucher)
     /* cph 20028/10 - for old-school DM addicts, allow old behavior
    * where only consoleplayer's pickup sounds are heard */
     // displayplayer, not consoleplayer, for viewing multiplayer demos
-    if (player == &_g->player)
+    if (player == &DISPLAYPLAYER)
         S_StartSound (player->mo, sound | PICKUP_SOUND);   // killough 4/25/98
 }
 
@@ -555,6 +571,8 @@ static void P_KillMobj(mobj_t *source, mobj_t *target)
 {
     mobjtype_t item;
     mobj_t     *mo;
+    player_t   *srcp = source ? P_MobjIsPlayer(source) : NULL;
+    player_t   *tgtp = P_MobjIsPlayer(target);
 
     target->flags &= ~(MF_SHOOTABLE|MF_FLOAT|MF_SKULLFLY);
 
@@ -564,28 +582,63 @@ static void P_KillMobj(mobj_t *source, mobj_t *target)
     target->flags |= MF_CORPSE|MF_DROPOFF;
     target->height >>= 2;
 
-    if (source && P_MobjIsPlayer(source))
+    if (srcp)
     {
         // count for intermission
         if (target->flags & MF_COUNTKILL)
-            P_MobjIsPlayer(source)->killcount++;
+            srcp->killcount++;
+
+        if (tgtp)
+        {
+            if (srcp == tgtp)
+            {
+                srcp->frags--;
+                if (_g->deathmatch)
+                {
+                    snprintf(_g->dm_obituary, sizeof(_g->dm_obituary),
+                             "P%02d SUICIDED", tgtp->playernum + 1);
+                    _g->dm_obituary_tics = 3 * TICRATE;
+                }
+            }
+            else
+            {
+                srcp->frags++;
+                if (_g->deathmatch)
+                {
+                    snprintf(_g->dm_obituary, sizeof(_g->dm_obituary),
+                             "P%02d FRAGGED P%02d", srcp->playernum + 1, tgtp->playernum + 1);
+                    _g->dm_obituary_tics = 3 * TICRATE;
+                    if (_g->fraglimit && srcp->frags >= _g->fraglimit)
+                        G_ExitLevel();
+                }
+            }
+        }
     }
     else if (target->flags & MF_COUNTKILL)
     { /* Add to kills tally */
 
         // count all monster deaths,
         // even those caused by other monsters
-        _g->player.killcount++;
+        _g->players[0].killcount++;
 
     }
 
-    if (P_MobjIsPlayer(target))
+    if (tgtp)
     {
-        target->flags &= ~MF_SOLID;
-        _g->player.playerstate = PST_DEAD;
-        P_DropWeapon (&_g->player);
+        tgtp->deaths++;
+        if (!srcp && _g->deathmatch)
+        {
+            tgtp->frags--;
+            snprintf(_g->dm_obituary, sizeof(_g->dm_obituary),
+                     "P%02d DIED", tgtp->playernum + 1);
+            _g->dm_obituary_tics = 3 * TICRATE;
+        }
 
-        if (_g->automapmode & am_active)
+        target->flags &= ~MF_SOLID;
+        tgtp->playerstate = PST_DEAD;
+        P_DropWeapon (tgtp);
+
+        if (tgtp == &DISPLAYPLAYER && (_g->automapmode & am_active))
             AM_Stop();    // don't die in auto map; switch view prior to dying
     }
 

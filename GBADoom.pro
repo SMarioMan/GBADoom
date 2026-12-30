@@ -47,6 +47,7 @@ SOURCES += \
         source/i_audio.c \
         source/i_audio_win.c \
         source/i_main.c \
+        source/i_ring.c \
         source/i_system.c \
         source/i_system_e32.cpp \
         source/i_system_gba.cpp \

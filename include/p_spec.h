@@ -65,9 +65,8 @@
 
 // p_switch
 
-// 4 players, 4 buttons each at once, max.
-// killough 2/14/98: redefine in terms of MAXPLAYERS
-#define MAXBUTTONS    (MAXPLAYERS*4)
+// Fixed button limit so 64-player mode doesn't bloat EWRAM.
+#define MAXBUTTONS    16
 #define MAXSWITCHES		50
 
 

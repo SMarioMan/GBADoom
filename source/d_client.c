@@ -55,6 +55,7 @@
 
 #include "protocol.h"
 #include "i_network.h"
+#include "i_ring.h"
 #include "i_system.h"
 #include "i_video.h"
 
@@ -63,7 +64,11 @@
 
 void D_InitNetGame (void)
 {
-    _g->playeringame = true;
+    memset(_g->playeringame, 0, sizeof(_g->playeringame));
+    _g->playeringame[0] = true;
+    _g->consoleplayer = 0;
+    _g->displayplayer = 0;
+    _g->numplayers = 1;
 }
 
 void D_BuildNewTiccmds(void)
@@ -85,6 +90,46 @@ void TryRunTics (void)
 {
     int runtics;
     int entertime = I_GetTime();
+
+    if (_g->netgame)
+    {
+        // Deterministic lockstep ring-link exchange (ticdup = 1 or 2).
+        I_StartTic();
+
+        uint16_t local_btn = I_RingSampleLocalButtons();
+        uint16_t ring_btns[MAXPLAYERS];
+        int n = _g->numplayers;
+        if (n < 1) n = 1;
+        if (n > MAXPLAYERS) n = MAXPLAYERS;
+
+        if (!I_RingExchange(local_btn, ring_btns, n))
+        {
+            I_RingStop();
+            _g->netgame = 0;
+            CONSOLEPLAYER.message = "RING LINK LOST";
+            return;
+        }
+
+        int dup = _g->ring_ticdup ? _g->ring_ticdup : 1;
+        for (int t = 0; t < dup; t++)
+        {
+            for (int i = 0; i < n; i++)
+            {
+                if (_g->playeringame[i])
+                    G_BuildTiccmdFromButtons(i, ring_btns[i], &_g->netcmds[i]);
+            }
+
+            if (_g->advancedemo)
+                D_DoAdvanceDemo ();
+
+            M_Ticker ();
+            G_Ticker ();
+            _g->gametic++;
+        }
+
+        _g->lastmadetic = _g->maketic = I_GetTime();
+        return;
+    }
 
     // Wait for tics to run
     while (1)

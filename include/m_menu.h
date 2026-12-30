@@ -70,6 +70,8 @@ void M_StartControlPanel (void);
 void M_ResetMenu(void);      // killough 11/98: reset main menu ordering
 
 void M_DrawCredits(void);    // killough 11/98
+void M_WriteText(int x, int y, const char *string);
+int  M_StringWidth(const char *string);
 
 /****************************
  *
