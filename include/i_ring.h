@@ -46,7 +46,18 @@ typedef struct
     uint8_t  seq;
     uint8_t  start_received;
     ring_session_cfg_t cfg;
+    uint32_t prof_exchange_ticks;
+    uint32_t prof_sim_ticks;
+    uint32_t prof_render_ticks;
+    uint32_t prof_frames;
+    uint32_t prof_serial_irqs;
+    uint32_t prof_timer_irqs;
 } ring_diag_t;
+
+uint32_t I_RingProfNow(void);
+void I_RingProfAddExchange(uint32_t dt);
+void I_RingProfAddSim(uint32_t dt);
+void I_RingProfAddRender(uint32_t dt);
 
 // Lifecycle
 void I_RingInit(void);
@@ -64,6 +75,10 @@ uint8_t I_RingGetId(void);
 uint8_t I_RingGetCount(void);
 ring_state_t I_RingGetState(void);
 const ring_diag_t *I_RingGetDiag(void);
+
+// Non-blocking prefetch: starts next round in background so UART overlaps D_Display().
+void I_RingBeginRound(uint16_t local_buttons);
+uint8_t I_RingPendingCommits(void);
 
 // Lockstep input exchange (16-bit local buttons -> N players' 16-bit buttons)
 // Returns true on success, false if aborted/fatal error.

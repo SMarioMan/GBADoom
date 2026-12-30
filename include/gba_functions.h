@@ -25,9 +25,18 @@ inline static CONSTFUNC int IDiv32 (int a, int b)
 inline static void BlockCopy(void* dest, const void* src, const unsigned int len)
 {
 #ifdef GBA
-    const int words = len >> 2;
-
-    DMA3COPY(src, dest, DMA_DST_INC | DMA_SRC_INC | DMA32 | DMA_IMMEDIATE | words)
+    unsigned int words = len >> 2;
+    unsigned int* d = (unsigned int*)dest;
+    const unsigned int* s = (const unsigned int*)src;
+    while (words > 256)
+    {
+        DMA3COPY(s, d, DMA_DST_INC | DMA_SRC_INC | DMA32 | DMA_IMMEDIATE | 256)
+        s += 256;
+        d += 256;
+        words -= 256;
+    }
+    if (words)
+        DMA3COPY(s, d, DMA_DST_INC | DMA_SRC_INC | DMA32 | DMA_IMMEDIATE | words)
 #else
     memcpy(dest, src, len & 0xfffffffc);
 #endif

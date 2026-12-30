@@ -54,6 +54,7 @@
 #include "f_wipe.h"
 #include "m_menu.h"
 #include "i_system.h"
+#include "i_ring.h"
 #include "i_video.h"
 #include "g_game.h"
 #include "hu_stuff.h"
@@ -232,7 +233,8 @@ static void D_Display (void)
     // menus go directly to the screen
     M_Drawer();          // menu is drawn even on top of everything
 
-    D_BuildNewTiccmds();
+    if (!_g->netgame)
+        D_BuildNewTiccmds();
 
     // normal update
     if (!wipe)
@@ -284,11 +286,14 @@ static void D_DoomLoop(void)
             TryRunTics (); // will run at least one tic
 
         // killough 3/16/98: change consoleplayer to displayplayer
+        uint32_t rt0 = _g->netgame ? I_RingProfNow() : 0;
         if (DISPLAYPLAYER.mo) // cph 2002/08/10
             S_UpdateSounds();// move positional sounds
 
         // Update display, next frame, with current state.
         D_Display();
+        if (_g->netgame)
+            I_RingProfAddRender(I_RingProfNow() - rt0);
 
 
         if(_g->fps_show)

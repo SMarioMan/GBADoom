@@ -141,6 +141,9 @@ static unsigned int P_SoundSpread(const sector_t *sec, unsigned int blocking, un
 
 void P_NoiseAlert(mobj_t *target, mobj_t *emitter)
 {
+    if (_g->nomonsters)
+        return;
+
     if (target == _g->noisetarget && emitter->sector == _g->noisesector &&
             _g->planemoves == _g->noiseplanemoves)
         return;

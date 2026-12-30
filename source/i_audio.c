@@ -74,20 +74,28 @@ static const char* const musicNames[NUMMUSIC] =
 static unsigned int I_SoundLock(void)
 {
 #ifdef GBA
-    unsigned int ime = REG_IME;
+    // Mask only IRQ_VBLANK (which runs S_MixFrame) so UART IRQ_SERIAL/IRQ_TIMER1
+    // stay unmasked during long calls like S_MixStartMusic().
+    u16 ime = REG_IME;
     REG_IME = 0;
-    return ime;
+    u16 ie = REG_IE;
+    REG_IE = ie & ~IRQ_VBLANK;
+    REG_IME = ime;
+    return ie;
 #else
     return 0;
 #endif
 }
 
-static void I_SoundUnlock(unsigned int ime)
+static void I_SoundUnlock(unsigned int saved_ie)
 {
 #ifdef GBA
+    u16 ime = REG_IME;
+    REG_IME = 0;
+    REG_IE = (u16)saved_ie;
     REG_IME = ime;
 #else
-    (void)ime;
+    (void)saved_ie;
 #endif
 }
 

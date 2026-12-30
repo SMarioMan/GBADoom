@@ -647,11 +647,43 @@ bool P_PathTraverse(fixed_t x1, fixed_t y1, fixed_t x2, fixed_t y2,
     mapx = xt1;
     mapy = yt1;
 
+    const fixed_t tx_min = (_g->trace.dx >= 0) ? _g->trace.x : (_g->trace.x + _g->trace.dx);
+    const fixed_t tx_max = (_g->trace.dx >= 0) ? (_g->trace.x + _g->trace.dx) : _g->trace.x;
+    const fixed_t ty_min = (_g->trace.dy >= 0) ? _g->trace.y : (_g->trace.y + _g->trace.dy);
+    const fixed_t ty_max = (_g->trace.dy >= 0) ? (_g->trace.y + _g->trace.dy) : _g->trace.y;
+    const int bmapwidth = _g->bmapwidth;
+    const int bmapheight = _g->bmapheight;
+    const int vcount = _g->validcount;
+    linedata_t *linedata = _g->linedata;
+    const line_t *lines = _g->lines;
+    const unsigned short *blockmaplump = _g->blockmaplump;
+    const unsigned short *blockmap = _g->blockmap;
+
     for (count = 0; count < 64; count++)
     {
         if (flags & PT_ADDLINES)
-            if (!P_BlockLinesIterator(mapx, mapy,PIT_AddLineIntercepts))
-                return false; // early out
+        {
+            if (mapx >= 0 && mapy >= 0 && mapx < bmapwidth && mapy < bmapheight)
+            {
+                const unsigned short *list = blockmaplump + blockmap[mapy * bmapwidth + mapx];
+                for (; *list != 0xffff; list++)
+                {
+                    const int lineno = *list;
+                    linedata_t *lt = &linedata[lineno];
+                    if (lt->validcount == vcount)
+                        continue;
+                    lt->validcount = vcount;
+                    const line_t *ld = &lines[lineno];
+                    if (MAPTOFIXED(ld->bbox[BOXRIGHT]) < tx_min ||
+                        MAPTOFIXED(ld->bbox[BOXLEFT]) > tx_max ||
+                        MAPTOFIXED(ld->bbox[BOXTOP]) < ty_min ||
+                        MAPTOFIXED(ld->bbox[BOXBOTTOM]) > ty_max)
+                        continue;
+                    if (!PIT_AddLineIntercepts(ld))
+                        return false; // early out
+                }
+            }
+        }
 
         if (flags & PT_ADDTHINGS)
             if (!P_BlockThingsIterator(mapx, mapy,PIT_AddThingIntercepts))

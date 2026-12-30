@@ -807,25 +807,32 @@ static void R_DrawVisSpriteHiRes(const vissprite_t* vis, draw_column_vars_t* dcv
 // R_DrawVisSprite
 //  mfloorclip and mceilingclip should also be set.
 //
-// 7 non-green armor ramps (remapping Doom palette green indices 112..127).
-static const byte kPlayerColorMap[7][16] = {
-    // 1: Indigo / Grey (96..111)
-    { 96, 97, 98, 99,100,101,102,103,104,105,106,107,108,109,110,111},
-    // 2: Brown (64..79)
-    { 64, 65, 66, 67, 68, 69, 70, 71, 72, 73, 74, 75, 76, 77, 78, 79},
-    // 3: Red (176..191)
-    {176,177,178,179,180,181,182,183,184,185,186,187,188,189,190,191},
-    // 4: Blue (192..207)
-    {192,193,194,195,196,197,198,199,200,201,202,203,204,205,206,207},
-    // 5: Orange / Gold (208..223)
-    {208,209,210,211,212,213,214,215,216,217,218,219,220,221,222,223},
-    // 6: Dark Grey / Steel (80..95)
-    { 80, 81, 82, 83, 84, 85, 86, 87, 88, 89, 90, 91, 92, 93, 94, 95},
-    // 7: Tan / Olive (128..143)
-    {128,129,130,131,132,133,134,135,136,137,138,139,140,141,142,143},
+// Branchless 8-color player armor translation: 7 non-green ramps built on first use
+// or stored compactly (green indices 112..127 -> target ramp, all other indices identity).
+static const byte kPlayerRampBase[7] = {
+    96,  // 1: Indigo / Grey
+    64,  // 2: Brown
+    176, // 3: Red
+    192, // 4: Blue
+    208, // 5: Orange / Gold
+    80,  // 6: Dark Grey / Steel
+    128, // 7: Tan / Olive
 };
 
+static byte sPlayerTransTables[7][256] __attribute__((section(".ewram")));
+static bool sPlayerTransInit;
 static const byte *sActivePlayerTrans;
+
+static void R_InitPlayerTransTables(void)
+{
+    for (int c = 0; c < 7; c++)
+    {
+        byte base = kPlayerRampBase[c];
+        for (int i = 0; i < 256; i++)
+            sPlayerTransTables[c][i] = (i >= 112 && i < 128) ? (byte)(base + (i - 112)) : (byte)i;
+    }
+    sPlayerTransInit = true;
+}
 
 static void R_DrawTranslatedColumn(const draw_column_vars_t *dcvars)
 {
@@ -840,17 +847,30 @@ static void R_DrawTranslatedColumn(const draw_column_vars_t *dcvars)
     const unsigned int fracstep = dcvars->iscale << COLEXTRABITS;
     unsigned int frac = (dcvars->texturemid + (dcvars->yl - centery) * dcvars->iscale) << COLEXTRABITS;
 
+    int l = count >> 2;
+    while (l--)
+    {
+#ifdef GBA
+        *(pixel *)dest = colormap[trans[source[frac >> COLBITS]]]; dest += SCREENWIDTH; frac += fracstep;
+        *(pixel *)dest = colormap[trans[source[frac >> COLBITS]]]; dest += SCREENWIDTH; frac += fracstep;
+        *(pixel *)dest = colormap[trans[source[frac >> COLBITS]]]; dest += SCREENWIDTH; frac += fracstep;
+        *(pixel *)dest = colormap[trans[source[frac >> COLBITS]]]; dest += SCREENWIDTH; frac += fracstep;
+#else
+        unsigned int c0 = colormap[trans[source[frac >> COLBITS]]]; *(pixel *)dest = (c0 | (c0 << 8)); dest += SCREENWIDTH; frac += fracstep;
+        unsigned int c1 = colormap[trans[source[frac >> COLBITS]]]; *(pixel *)dest = (c1 | (c1 << 8)); dest += SCREENWIDTH; frac += fracstep;
+        unsigned int c2 = colormap[trans[source[frac >> COLBITS]]]; *(pixel *)dest = (c2 | (c2 << 8)); dest += SCREENWIDTH; frac += fracstep;
+        unsigned int c3 = colormap[trans[source[frac >> COLBITS]]]; *(pixel *)dest = (c3 | (c3 << 8)); dest += SCREENWIDTH; frac += fracstep;
+#endif
+    }
+
+    count &= 3;
     while (count--)
     {
-        byte px = source[frac >> COLBITS];
-        if ((unsigned int)(px - 112u) < 16u)
-            px = trans[px - 112u];
-        pixel *d = (pixel *)dest;
 #ifdef GBA
-        *d = colormap[px];
+        *(pixel *)dest = colormap[trans[source[frac >> COLBITS]]];
 #else
-        unsigned int color = colormap[px];
-        *d = (color | (color << 8));
+        unsigned int c0 = colormap[trans[source[frac >> COLBITS]]];
+        *(pixel *)dest = (c0 | (c0 << 8));
 #endif
         dest += SCREENWIDTH;
         frac += fracstep;
@@ -878,7 +898,9 @@ static void R_DrawVisSprite(const vissprite_t *vis)
         colfunc = R_DrawFuzzColumn;    // killough 3/14/98
     else if (pcolor)
     {
-        sActivePlayerTrans = kPlayerColorMap[pcolor - 1u];
+        if (!sPlayerTransInit)
+            R_InitPlayerTransTables();
+        sActivePlayerTrans = sPlayerTransTables[pcolor - 1u];
         colfunc = R_DrawTranslatedColumn;
     }
 
@@ -1567,8 +1589,12 @@ static void R_LoadFlat(unsigned int slot, int lump)
     if(W_LumpLength(lump) < FLAT_SIZE)
         return;
 
-    //GbaWadUtil 4 byte aligns every lump.
-    BlockCopy(vram_tail->flatCache[slot], W_CacheLumpNum(lump), FLAT_SIZE);
+    // GbaWadUtil 4-byte aligns every lump. Chunk into 1KB DMA3 transfers (~55us each)
+    // so GBA Hardware UART IRQ_SERIAL (347us 4-byte FIFO window) is never overrun.
+    const byte *src = (const byte *)W_CacheLumpNum(lump);
+    byte *dst = (byte *)vram_tail->flatCache[slot];
+    for (unsigned int off = 0; off < FLAT_SIZE; off += 1024)
+        BlockCopy(dst + off, src + off, 1024);
 
     flatCacheLump[slot] = lump;
 }

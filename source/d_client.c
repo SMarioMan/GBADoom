@@ -93,41 +93,100 @@ void TryRunTics (void)
 
     if (_g->netgame)
     {
-        // Deterministic lockstep ring-link exchange (ticdup = 1 or 2).
-        I_StartTic();
-
-        uint16_t local_btn = I_RingSampleLocalButtons();
-        uint16_t ring_btns[MAXPLAYERS];
+        // Deterministic lockstep ring-link exchange decoupled from render FPS:
+        // - Host paces simulation to 35 Hz (1..5 rounds per render frame) so rendering
+        //   never drags simulation below 35 Hz while still keeping >= 6-15 FPS video.
+        // - Peers always run 1 round and immediately drain any additional committed rounds
+        //   already queued in sCommitted[8] by Host during D_Display().
+        int dup = _g->ring_ticdup ? _g->ring_ticdup : 1;
         int n = _g->numplayers;
         if (n < 1) n = 1;
         if (n > MAXPLAYERS) n = MAXPLAYERS;
 
-        if (!I_RingExchange(local_btn, ring_btns, n))
+        bool is_host = I_RingIsHost();
+        int max_rounds = (dup >= 2) ? 3 : 5;
+        int rounds_run = 0;
+
+        if (is_host)
         {
-            I_RingStop();
-            _g->netgame = 0;
-            CONSOLEPLAYER.message = "RING LINK LOST";
-            return;
+            int elapsed = I_GetTime() - _g->lastmadetic;
+            if (elapsed < 0 || elapsed > 35)
+            {
+                _g->lastmadetic = I_GetTime();
+            }
+            else if (elapsed < dup)
+            {
+                // Ahead of 35 Hz: wait until next tic boundary before advancing.
+                while (I_GetTime() - _g->lastmadetic < dup)
+                {
+                    // Allow UART/audio IRQs to run
+                }
+            }
         }
 
-        int dup = _g->ring_ticdup ? _g->ring_ticdup : 1;
-        for (int t = 0; t < dup; t++)
+        while (rounds_run < max_rounds)
         {
-            for (int i = 0; i < n; i++)
+            if (rounds_run > 0)
             {
-                if (_g->playeringame[i])
-                    G_BuildTiccmdFromButtons(i, ring_btns[i], &_g->netcmds[i]);
+                if (is_host)
+                {
+                    if (I_GetTime() - _g->lastmadetic < dup)
+                        break;
+                    if (I_GetTime() - entertime >= 6)
+                        break;
+                }
+                else
+                {
+                    // Peer drains any rounds Host already committed while we rendered
+                    if (I_RingPendingCommits() == 0)
+                        break;
+                }
             }
 
-            if (_g->advancedemo)
-                D_DoAdvanceDemo ();
+            I_StartTic();
 
-            M_Ticker ();
-            G_Ticker ();
-            _g->gametic++;
+            uint16_t local_btn = I_RingSampleLocalButtons();
+            uint16_t ring_btns[MAXPLAYERS];
+
+            uint32_t t0 = I_RingProfNow();
+            if (!I_RingExchange(local_btn, ring_btns, n))
+            {
+                I_RingStop();
+                _g->netgame = 0;
+                CONSOLEPLAYER.message = "RING LINK LOST";
+                return;
+            }
+            I_RingProfAddExchange(I_RingProfNow() - t0);
+
+            rounds_run++;
+            _g->lastmadetic += dup;
+
+            // Pipeline next UART lap immediately while G_Ticker() runs if more rounds needed
+            if (is_host && rounds_run < max_rounds && (I_GetTime() - _g->lastmadetic) >= dup)
+                I_RingBeginRound(local_btn);
+
+            uint32_t t1 = I_RingProfNow();
+            for (int t = 0; t < dup; t++)
+            {
+                for (int i = 0; i < n; i++)
+                {
+                    if (_g->playeringame[i])
+                        G_BuildTiccmdFromButtons(i, ring_btns[i], &_g->netcmds[i]);
+                }
+
+                if (_g->advancedemo)
+                    D_DoAdvanceDemo ();
+
+                M_Ticker ();
+                G_Ticker ();
+                _g->gametic++;
+            }
+            I_RingProfAddSim(I_RingProfNow() - t1);
         }
 
-        _g->lastmadetic = _g->maketic = I_GetTime();
+        // Overlap next UART ring round with D_Display() rendering!
+        I_RingBeginRound(I_RingSampleLocalButtons());
+        _g->maketic = _g->gametic;
         return;
     }
 
