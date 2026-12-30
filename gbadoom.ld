@@ -166,7 +166,7 @@ SECTIONS
 	.iwram __iwram_start : AT (__iwram_lma)
 	{
 		__iwram_start__ = ABSOLUTE(.) ;
-		*(.iwram .iwram*)
+		*(.iwram)
 		*iwram.*(.text* .data*)
 		. = ALIGN(4);   /* REQUIRED. LD is flaky without it. */
 		__iwram_end__ = ABSOLUTE(.) ;
@@ -235,20 +235,12 @@ SECTIONS
 
 	OVERLAY ALIGN(4) : NOCROSSREFS AT (__iwram_overlay_lma)
 	{
-		.iwram0 { *(.iwram0) . = ALIGN(4);}
-		.iwram1 { *(.iwram1) . = ALIGN(4);}
-		.iwram2 { *(.iwram2) . = ALIGN(4);}
-		.iwram3 { *(.iwram3) . = ALIGN(4);}
-		.iwram4 { *(.iwram4) . = ALIGN(4);}
-		.iwram5 { *(.iwram5) . = ALIGN(4);}
-		.iwram6 { *(.iwram6) . = ALIGN(4);}
-		.iwram7 { *(.iwram7) . = ALIGN(4);}
-		.iwram8 { *(.iwram8) . = ALIGN(4);}
-		.iwram9 { *(.iwram9) . = ALIGN(4);}
+		.iwram0 { *(.iwram0) *iwram0.*(.text*) . = ALIGN(4); }
+		.iwram1 { *(.iwram1) *iwram1.*(.text*) . = ALIGN(4); }
 	}>iwram = 0xff
 
 	__iwram_overlay_end = . ;
-	__ewram_lma = __iwram_overlay_lma + (__iwram_overlay_end - __iwram_overlay_start) ;
+	__ewram_lma = ALIGN(LOADADDR(.iwram1) + SIZEOF(.iwram1), 4) ;
 
 	__iheap_start = . ;
 

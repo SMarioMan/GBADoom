@@ -104,7 +104,7 @@ void TryRunTics (void)
         if (n > MAXPLAYERS) n = MAXPLAYERS;
 
         bool is_host = I_RingIsHost();
-        int max_rounds = (dup >= 2) ? 3 : 5;
+        int max_rounds = (dup >= 2) ? 5 : 6;
         int rounds_run = 0;
 
         if (is_host)
@@ -132,7 +132,7 @@ void TryRunTics (void)
                 {
                     if (I_GetTime() - _g->lastmadetic < dup)
                         break;
-                    if (I_GetTime() - entertime >= 6)
+                    if (I_GetTime() - entertime >= 8)
                         break;
                 }
                 else
@@ -161,8 +161,8 @@ void TryRunTics (void)
             rounds_run++;
             _g->lastmadetic += dup;
 
-            // Pipeline next UART lap immediately while G_Ticker() runs if more rounds needed
-            if (is_host && rounds_run < max_rounds && (I_GetTime() - _g->lastmadetic) >= dup)
+            // Always pipeline the next UART lap immediately while G_Ticker() (or D_Display()) runs!
+            if (is_host)
                 I_RingBeginRound(local_btn);
 
             uint32_t t1 = I_RingProfNow();

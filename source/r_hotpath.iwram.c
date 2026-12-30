@@ -36,8 +36,17 @@
 //This is to keep the codesize under control.
 //This whole file needs to fit within IWRAM.
 //Levels are set in code_opt.h.
+#define FIXEDMUL_DEFINE_OUT_OF_LINE
 #include "code_opt.h"
 ARM_CODE_DEFAULT
+
+#ifdef GBA
+#define R_OV0 __attribute__((section(".iwram0")))
+#define P_OV1 __attribute__((section(".iwram1")))
+#else
+#define R_OV0
+#define P_OV1
+#endif
 
 #ifdef HAVE_CONFIG_H
     #include "config.h"
@@ -510,7 +519,7 @@ inline static void R_DrawColumnPixel(unsigned short* dest, const byte* source, c
 #endif
 }
 
-static void __attribute__((flatten)) HOT_CODE R_DrawColumn (const draw_column_vars_t *dcvars)
+R_OV0 static void __attribute__((flatten)) HOT_CODE R_DrawColumn (const draw_column_vars_t *dcvars)
 {
     int count = (dcvars->yh - dcvars->yl) + 1;
 
@@ -586,7 +595,7 @@ static void __attribute__((flatten)) HOT_CODE R_DrawColumn (const draw_column_va
     }
 }
 
-static void R_DrawColumnHiRes(const draw_column_vars_t *dcvars)
+R_OV0 static void R_DrawColumnHiRes(const draw_column_vars_t *dcvars)
 {
     int count = (dcvars->yh - dcvars->yl) + 1;
 
@@ -658,7 +667,7 @@ static const signed char fuzzoffset[FUZZTABLE] =
 //  could create the SHADOW effect,
 //  i.e. spectres and invisible players.
 //
-static void R_DrawFuzzColumn (const draw_column_vars_t *dcvars)
+R_OV0 static void R_DrawFuzzColumn (const draw_column_vars_t *dcvars)
 {
     int dc_yl = dcvars->yl;
     int dc_yh = dcvars->yh;
@@ -701,7 +710,7 @@ static void R_DrawFuzzColumn (const draw_column_vars_t *dcvars)
 // Masked means: partly transparent, i.e. stored
 //  in posts/runs of opaque pixels.
 //
-static void R_DrawMaskedColumn(R_DrawColumn_f colfunc, draw_column_vars_t *dcvars, const column_t *column)
+R_OV0 static void R_DrawMaskedColumn(R_DrawColumn_f colfunc, draw_column_vars_t *dcvars, const column_t *column)
 {
     const fixed_t basetexturemid = dcvars->texturemid;
 
@@ -756,7 +765,7 @@ static void R_DrawMaskedColumn(R_DrawColumn_f colfunc, draw_column_vars_t *dcvar
 
 //vis->startfrac is the texel under the left half of x1. Halves whose
 //sample is outside the patch (only at the sprite's edges) are skipped.
-static void R_DrawVisSpriteHiRes(const vissprite_t* vis, draw_column_vars_t* dcvars)
+R_OV0 static void R_DrawVisSpriteHiRes(const vissprite_t* vis, draw_column_vars_t* dcvars)
 {
     const patch_t* patch = vis->patch;
     const unsigned int width = patch->width;
@@ -823,7 +832,7 @@ static byte sPlayerTransTables[7][256] __attribute__((section(".ewram")));
 static bool sPlayerTransInit;
 static const byte *sActivePlayerTrans;
 
-static void R_InitPlayerTransTables(void)
+R_OV0 static void R_InitPlayerTransTables(void)
 {
     for (int c = 0; c < 7; c++)
     {
@@ -834,7 +843,7 @@ static void R_InitPlayerTransTables(void)
     sPlayerTransInit = true;
 }
 
-static void R_DrawTranslatedColumn(const draw_column_vars_t *dcvars)
+R_OV0 static void R_DrawTranslatedColumn(const draw_column_vars_t *dcvars)
 {
     int count = (dcvars->yh - dcvars->yl) + 1;
     if (count <= 0)
@@ -878,7 +887,7 @@ static void R_DrawTranslatedColumn(const draw_column_vars_t *dcvars)
 }
 
 // CPhipps - new wad lump handling, *'s to const*'s
-static void R_DrawVisSprite(const vissprite_t *vis)
+R_OV0 static void R_DrawVisSprite(const vissprite_t *vis)
 {
     fixed_t  frac;
 
@@ -947,7 +956,7 @@ inline static const byte* R_GetTextureColumn(const texture_t* texture, int texco
 // runs of opaque rows are separate from the pixels, which
 // are the texture's composited column.
 //
-static void R_DrawMaskedTextureColumn(draw_column_vars_t *dcvars, const texture_t* texture, int texcolumn)
+R_OV0 static void R_DrawMaskedTextureColumn(draw_column_vars_t *dcvars, const texture_t* texture, int texcolumn)
 {
     const int xc = texcolumn & texture->widthmask;
 
@@ -986,7 +995,7 @@ static void R_DrawMaskedTextureColumn(draw_column_vars_t *dcvars, const texture_
 }
 
 
-static const texture_t* R_GetOrLoadTexture(int tex_num)
+R_OV0 static const texture_t* R_GetOrLoadTexture(int tex_num)
 {
     const texture_t* tex = textures[tex_num];
 
@@ -1001,7 +1010,7 @@ static const texture_t* R_GetOrLoadTexture(int tex_num)
 // R_RenderMaskedSegRange
 //
 
-static void R_RenderMaskedSegRange(const drawseg_t *ds, int x1, int x2)
+R_OV0 static void R_RenderMaskedSegRange(const drawseg_t *ds, int x1, int x2)
 {
     draw_column_vars_t dcvars;
 
@@ -1111,7 +1120,7 @@ static unsigned int num_dsclip;
 
 //Summarise the drawsegs that can clip sprites (those with a
 //silhouette or a masked mid texture), in drawseg order.
-static void R_BuildDrawsegClip(void)
+R_OV0 static void R_BuildDrawsegClip(void)
 {
     const drawseg_t* drawsegs = _g->drawsegs;
     unsigned int n = 0;
@@ -1150,7 +1159,7 @@ static void R_BuildDrawsegClip(void)
 // sets bit 31 or bit 15. (A borrow from the low half only
 // happens when the low test has already failed.)
 // Kept out of line so the scan loop has registers to itself.
-static __attribute__((noinline)) const unsigned int* R_NextClipSeg(const unsigned int* xk, const unsigned int* first, unsigned int skey)
+R_OV0 static __attribute__((noinline)) const unsigned int* R_NextClipSeg(const unsigned int* xk, const unsigned int* first, unsigned int skey)
 {
     while (xk-- > first)
     {
@@ -1161,7 +1170,7 @@ static __attribute__((noinline)) const unsigned int* R_NextClipSeg(const unsigne
     return NULL;
 }
 
-static void R_DrawSprite (const vissprite_t* spr)
+R_OV0 static void R_DrawSprite (const vissprite_t* spr)
 {
     short* clipbot = oam_spare->floorclip;
     short* cliptop = oam_spare->ceilingclip;
@@ -1253,7 +1262,7 @@ static void R_DrawSprite (const vissprite_t* spr)
 //detail (shadows are always low detail). A pixel is drawn if any of its
 //samples is inside the sprite, so the first and last pixels may have
 //only one half inside it in high detail.
-static void R_SpriteSamples(bool hires, fixed_t* first, fixed_t* last)
+R_OV0 static void R_SpriteSamples(bool hires, fixed_t* first, fixed_t* last)
 {
     *first = hires ? FRACUNIT/4 : FRACUNIT/2;
     *last = hires ? (3*FRACUNIT)/4 : FRACUNIT/2;
@@ -1263,7 +1272,7 @@ static void R_SpriteSamples(bool hires, fixed_t* first, fixed_t* last)
 // R_DrawPSprite
 //
 
-static void R_DrawPSprite (pspdef_t *psp, int lightlevel)
+R_OV0 static void R_DrawPSprite (pspdef_t *psp, int lightlevel)
 {
     int           width;
     fixed_t       topoffset;
@@ -1347,7 +1356,7 @@ static void R_DrawPSprite (pspdef_t *psp, int lightlevel)
 // R_DrawPlayerSprites
 //
 
-static void R_DrawPlayerSprites(void)
+R_OV0 static void R_DrawPlayerSprites(void)
 {
 
   int i, lightlevel = DISPLAYPLAYER.mo->sector->lightlevel;
@@ -1370,7 +1379,7 @@ static void R_DrawPlayerSprites(void)
 // Rewritten by Lee Killough to avoid using unnecessary
 // linked lists, and to use faster sorting algorithm.
 //
-static int compare (const void* l, const void* r)
+R_OV0 static int compare (const void* l, const void* r)
 {
     const vissprite_t* vl = *(const vissprite_t**)l;
     const vissprite_t* vr = *(const vissprite_t**)r;
@@ -1378,7 +1387,7 @@ static int compare (const void* l, const void* r)
     return vr->scale - vl->scale;
 }
 
-static void R_SortVisSprites (void)
+R_OV0 static void R_SortVisSprites (void)
 {
     int i = num_vissprite;
 
@@ -1395,7 +1404,7 @@ static void R_SortVisSprites (void)
 // R_DrawMasked
 //
 
-static void R_DrawMasked(void)
+R_OV0 static void R_DrawMasked(void)
 {
     int i;
     drawseg_t *ds;
@@ -1445,7 +1454,7 @@ inline static void R_DrawSpanPixel(unsigned short* dest, const byte* source, con
     *dest = (p1 | (p2 << 8));
 }
 
-static void R_DrawSpan(unsigned int y, unsigned int x1, const unsigned int count, const draw_span_vars_t *dsvars)
+R_OV0 static void R_DrawSpan(unsigned int y, unsigned int x1, const unsigned int count, const draw_span_vars_t *dsvars)
 {
     const byte *source = dsvars->source;
     const byte *colormap = dsvars->colormap;
@@ -1495,7 +1504,7 @@ static void R_DrawSpan(unsigned int y, unsigned int x1, const unsigned int count
     }
 }
 
-static void __attribute__((flatten)) HOT_CODE R_MapPlane(unsigned int y, unsigned int x1, unsigned int x2, draw_span_vars_t *dsvars)
+R_OV0 static void __attribute__((flatten)) HOT_CODE R_MapPlane(unsigned int y, unsigned int x1, unsigned int x2, draw_span_vars_t *dsvars)
 {
     const fixed_t distance = FixedMul(planeheight, yslope[y]);
     const fixed_t length = FixedMul (distance, distscale[x1]);
@@ -1531,7 +1540,7 @@ static void __attribute__((flatten)) HOT_CODE R_MapPlane(unsigned int y, unsigne
 // and inlined it starves the column scan of registers.
 //
 
-static void __attribute__((noinline)) R_MakeSpans(int x, unsigned int t1, unsigned int b1, unsigned int t2, unsigned int b2, draw_span_vars_t *dsvars)
+R_OV0 static void __attribute__((noinline)) R_MakeSpans(int x, unsigned int t1, unsigned int b1, unsigned int t2, unsigned int b2, draw_span_vars_t *dsvars)
 {
     for (; t1 < t2 && t1 <= b1; t1++)
         R_MapPlane(t1, spanstart[t1], x, dsvars);
@@ -1554,7 +1563,7 @@ static void __attribute__((noinline)) R_MakeSpans(int x, unsigned int t1, unsign
 // avoids the ROM wait states on each texel.
 //*******************************************
 
-static const byte* R_GetFlat(int lump)
+R_OV0 static const byte* R_GetFlat(int lump)
 {
     for(unsigned int i = 0; i < FLAT_CACHE_SLOTS; i++)
     {
@@ -1565,7 +1574,7 @@ static const byte* R_GetFlat(int lump)
     return W_CacheLumpNum(lump);
 }
 
-static void R_AddFlatStat(int lump, unsigned int area)
+R_OV0 static void R_AddFlatStat(int lump, unsigned int area)
 {
     for(unsigned int i = 0; i < numFlatStats; i++)
     {
@@ -1584,7 +1593,7 @@ static void R_AddFlatStat(int lump, unsigned int area)
     }
 }
 
-static void R_LoadFlat(unsigned int slot, int lump)
+R_OV0 static void R_LoadFlat(unsigned int slot, int lump)
 {
     if(W_LumpLength(lump) < FLAT_SIZE)
         return;
@@ -1606,7 +1615,7 @@ static void R_LoadFlat(unsigned int slot, int lump)
 //Cache the (up to) two flats that covered the most screen area
 //this frame, ready for the next frame. Flats already cached get a
 //bonus so similar sized flats don't thrash the cache.
-static void R_UpdateFlatCache(void)
+R_OV0 static void R_UpdateFlatCache(void)
 {
     int want[FLAT_CACHE_SLOTS];
     unsigned int wantArea[FLAT_CACHE_SLOTS];
@@ -1685,7 +1694,7 @@ static void R_UpdateFlatCache(void)
 
 // New function, by Lee Killough
 
-static void R_DoDrawPlane(visplane_t *pl)
+R_OV0 static void R_DoDrawPlane(visplane_t *pl)
 {
     register int x;
     draw_column_vars_t dcvars;
@@ -1813,7 +1822,7 @@ static inline R_BSP_OPT fixed_t R_ScaleFromGlobalAngle(angle_t visangle)
 //
 // R_NewVisSprite
 //
-static vissprite_t *R_NewVisSprite(void)
+R_OV0 static vissprite_t *R_NewVisSprite(void)
 {
     if (num_vissprite >= MAXVISSPRITES)
     {
@@ -1832,7 +1841,7 @@ static vissprite_t *R_NewVisSprite(void)
 // Generates a vissprite for a thing if it might be visible.
 //
 
-static void R_ProjectSprite (mobj_t* thing, int lightlevel)
+R_OV0 static void R_ProjectSprite (mobj_t* thing, int lightlevel)
 {
     const fixed_t fx = thing->x;
     const fixed_t fy = thing->y;
@@ -1965,7 +1974,7 @@ static void R_ProjectSprite (mobj_t* thing, int lightlevel)
 // During BSP traversal, this adds sprites by sector.
 //
 // killough 9/18/98: add lightlevel as parameter, fixing underwater lighting
-static void R_AddSprites(sector_t* sec, int lightlevel)
+R_OV0 static void R_AddSprites(sector_t* sec, int lightlevel)
 {
   mobj_t *thing;
 
@@ -1994,7 +2003,7 @@ static void R_AddSprites(sector_t* sec, int lightlevel)
 
 // New function, by Lee Killough
 
-static R_BSP_OPT visplane_t *new_visplane(unsigned hash)
+R_OV0 static R_BSP_OPT visplane_t *new_visplane(unsigned hash)
 {
     visplane_t *check = _g->freetail;
 
@@ -2012,7 +2021,7 @@ static R_BSP_OPT visplane_t *new_visplane(unsigned hash)
     return check;
 }
 
-static R_BSP_OPT visplane_t *R_FindPlane(fixed_t height, int picnum, int lightlevel)
+R_OV0 static R_BSP_OPT visplane_t *R_FindPlane(fixed_t height, int picnum, int lightlevel)
 {
     if (picnum == _g->skyflatnum)
         height = lightlevel = 0;         // killough 7/19/98: most skies map together
@@ -2044,7 +2053,7 @@ static R_BSP_OPT visplane_t *R_FindPlane(fixed_t height, int picnum, int lightle
  *
  * cph 2003/04/18 - create duplicate of existing visplane and set initial range
  */
-static R_BSP_OPT visplane_t *R_DupPlane(const visplane_t *pl, int start, int stop)
+R_OV0 static R_BSP_OPT visplane_t *R_DupPlane(const visplane_t *pl, int start, int stop)
 {
     const unsigned int hash = visplane_hash(pl->picnum, pl->lightlevel, pl->height);
     visplane_t *new_pl = new_visplane(hash);
@@ -2066,7 +2075,7 @@ static R_BSP_OPT visplane_t *R_DupPlane(const visplane_t *pl, int start, int sto
 //
 // R_CheckPlane
 //
-static R_BSP_OPT visplane_t *R_CheckPlane(visplane_t *pl, int start, int stop)
+R_OV0 static R_BSP_OPT visplane_t *R_CheckPlane(visplane_t *pl, int start, int stop)
 {
     int intrl, intrh, unionl, unionh, x;
 
@@ -2092,7 +2101,7 @@ static R_BSP_OPT visplane_t *R_CheckPlane(visplane_t *pl, int start, int stop)
         return R_DupPlane(pl,start,stop);
 }
 
-static void R_DrawSegTextureColumn(const texture_t* tex, int texcolumn, draw_column_vars_t* dcvars)
+R_OV0 static void R_DrawSegTextureColumn(const texture_t* tex, int texcolumn, draw_column_vars_t* dcvars)
 {
     dcvars->source = R_GetTextureColumn(tex, texcolumn);
 
@@ -2132,7 +2141,7 @@ static inline __attribute__((always_inline)) int R_OpaqueIndex(int x)
 
 //Optimise me
 //Inlined into R_StoreWallRange, so it shares the BSP chain's level.
-static void R_BSP_OPT R_RenderSegLoop (int rw_x)
+R_OV0 static void R_BSP_OPT R_RenderSegLoop (int rw_x)
 {
     fixed_t  texturecolumn = 0;   // shut up compiler warning
 
@@ -2351,7 +2360,7 @@ static void R_BSP_OPT R_RenderSegLoop (int rw_x)
     }
 }
 
-static R_BSP_OPT bool R_CheckOpenings(const int start)
+R_OV0 static R_BSP_OPT bool R_CheckOpenings(const int start)
 {
     int pos = _g->lastopening - _g->openings;
     int need = (rw_stopx - start)*4 + pos;
@@ -2386,7 +2395,7 @@ static inline int R_DivSmall(const int a, const unsigned int n)
 //  between start and stop pixels (inclusive).
 //
 
-static R_BSP_OPT void R_StoreWallRange(const int start, const int stop)
+R_OV0 static R_BSP_OPT void R_StoreWallRange(const int start, const int stop)
 {
     fixed_t hyp;
     angle_t offsetangle;
@@ -2706,7 +2715,7 @@ static R_BSP_OPT void R_StoreWallRange(const int start, const int stop)
 // cph - converted to R_RecalcLineFlags. This recalculates all the flags for
 // a line, including closure and texture tiling.
 
-static R_BSP_OPT void R_RecalcLineFlags(void)
+R_OV0 static R_BSP_OPT void R_RecalcLineFlags(void)
 {
     linedata_t* linedata = &_g->linedata[curline->linenum];
 
@@ -2764,7 +2773,7 @@ static R_BSP_OPT void R_RecalcLineFlags(void)
 // Replaces the old R_Clip*WallSegment functions. It draws bits of walls in those
 // columns which aren't solid, and updates the solidcol[] array appropriately
 
-static R_BSP_OPT void R_ClipWallSegment(int first, int last, bool solid)
+R_OV0 static R_BSP_OPT void R_ClipWallSegment(int first, int last, bool solid)
 {
     byte *p;
     while (first < last)
@@ -2807,7 +2816,7 @@ static R_BSP_OPT void R_ClipWallSegment(int first, int last, bool solid)
 // and adds any visible pieces to the line list.
 //
 
-static R_BSP_OPT void R_AddLine (const seg_t *line)
+R_OV0 static R_BSP_OPT void R_AddLine (const seg_t *line)
 {
     const fixed_t v1x = (fixed_t)line->v1.x << FRACBITS;
     const fixed_t v1y = (fixed_t)line->v1.y << FRACBITS;
@@ -2893,7 +2902,7 @@ static R_BSP_OPT void R_AddLine (const seg_t *line)
 //
 // killough 1/31/98 -- made static, polished
 
-static R_BSP_OPT void R_Subsector(int num)
+R_OV0 static R_BSP_OPT void R_Subsector(int num)
 {
     int         count;
     const seg_t       *line;
@@ -2961,7 +2970,7 @@ static const byte checkcoord[12][4] = // killough -- static const
 };
 
 // killough 1/28/98: static // CPhipps - const parameter, reformatted
-static R_BSP_OPT bool R_CheckBBox(const short *bspcoord)
+R_OV0 static R_BSP_OPT bool R_CheckBBox(const short *bspcoord)
 {
     angle_t angle1, angle2;
 
@@ -3028,7 +3037,7 @@ static R_BSP_OPT bool R_CheckBBox(const short *bspcoord)
 
 
 
-static R_BSP_OPT bool R_RenderBspSubsector(int bspnum)
+R_OV0 static R_BSP_OPT bool R_RenderBspSubsector(int bspnum)
 {
     // Found a subsector?
     if (bspnum & NF_SUBSECTOR)
@@ -3058,7 +3067,7 @@ static R_BSP_OPT bool R_RenderBspSubsector(int bspnum)
 //node numbers are < NF_SUBSECTOR, so this fits in 16 bits.
 #define BSP_PUSH(n, s) (stack[sp++] = (unsigned short)(((n) << 1) | (s)))
 
-static R_BSP_OPT void R_RenderBSPNode(int bspnum)
+R_OV0 static R_BSP_OPT void R_RenderBSPNode(int bspnum)
 {
     unsigned short stack[MAX_BSP_DEPTH];
     int sp = 0;
@@ -3120,12 +3129,12 @@ static R_BSP_OPT void R_RenderBSPNode(int bspnum)
 #undef BSP_PUSH
 
 
-static void R_ClearDrawSegs(void)
+R_OV0 static void R_ClearDrawSegs(void)
 {
     ds_p = _g->drawsegs;
 }
 
-static void R_ClearClipSegs (void)
+R_OV0 static void R_ClearClipSegs (void)
 {
     BlockSet(solidcol, 0, SCREENWIDTH);
 }
@@ -3135,7 +3144,7 @@ static void R_ClearClipSegs (void)
 // Called at frame start.
 //
 
-static void R_ClearSprites(void)
+R_OV0 static void R_ClearSprites(void)
 {
     num_vissprite = 0;            // killough
 }
@@ -3145,7 +3154,7 @@ static void R_ClearSprites(void)
 // At the end of each frame.
 //
 
-static void R_DrawPlanes (void)
+R_OV0 static void R_DrawPlanes (void)
 {
     for (int i=0; i<MAXVISPLANES; i++)
     {
@@ -3168,7 +3177,7 @@ static void R_DrawPlanes (void)
 // At begining of frame.
 //
 
-static void R_ClearPlanes(void)
+R_OV0 static void R_ClearPlanes(void)
 {
     int i;
 
@@ -3194,7 +3203,7 @@ static void R_ClearPlanes(void)
 //
 // R_RenderView
 //
-void R_RenderPlayerView (player_t* player)
+R_OV0 void R_RenderPlayerView (player_t* player)
 {
     R_SetupFrame (player);
 
@@ -3220,7 +3229,7 @@ void R_RenderPlayerView (player_t* player)
     R_DrawMasked ();
 }
 
-void V_DrawPatchNoScale(int x, int y, const patch_t* patch)
+R_OV0 void V_DrawPatchNoScale(int x, int y, const patch_t* patch)
 {
     y -= patch->topoffset;
     x -= patch->leftoffset;
@@ -3273,7 +3282,7 @@ void V_DrawPatchNoScale(int x, int y, const patch_t* patch)
 //
 // killough 4/19/98: made static, cleaned up
 
-static int P_DivlineSide(fixed_t x, fixed_t y, const divline_t *node)
+P_OV1 static int P_DivlineSide(fixed_t x, fixed_t y, const divline_t *node)
 {
   fixed_t left, right;
   return
@@ -3291,7 +3300,7 @@ static int P_DivlineSide(fixed_t x, fixed_t y, const divline_t *node)
 //
 // killough 4/19/98: made static and cleaned up
 
-static bool P_CrossSubsector(int num)
+P_OV1 static bool P_CrossSubsector(int num)
 {
     const seg_t *seg = _g->segs + _g->subsectors[num].firstline;
     int count;
@@ -3395,7 +3404,7 @@ static bool P_CrossSubsector(int num)
 //Non recursive: where the partition is crossed, the ending side is
 //pushed and crossed once the starting side is done, in the same order
 //as the recursive version. A full stack falls back to recursion.
-bool P_CrossBSPNode(int bspnum)
+P_OV1 bool P_CrossBSPNode(int bspnum)
 {
     unsigned short stack[MAX_BSP_DEPTH];
     int sp = 0;

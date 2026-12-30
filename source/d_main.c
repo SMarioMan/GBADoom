@@ -54,6 +54,7 @@
 #include "f_wipe.h"
 #include "m_menu.h"
 #include "i_system.h"
+#include "i_overlay.h"
 #include "i_ring.h"
 #include "i_video.h"
 #include "g_game.h"
@@ -268,6 +269,9 @@ static void D_DoomLoop(void)
 
         I_StartFrame();
 
+        // Load 32-bit ARM physics/simulation overlay (.iwram1) for ticking
+        I_LoadIwramOverlay(IWRAM_OVERLAY_SIM);
+
         // process one or more tics
         if (_g->singletics)
         {
@@ -285,8 +289,11 @@ static void D_DoomLoop(void)
         else
             TryRunTics (); // will run at least one tic
 
-        // killough 3/16/98: change consoleplayer to displayplayer
+        // Load 32-bit ARM 3D renderer overlay (.iwram0) for display
         uint32_t rt0 = _g->netgame ? I_RingProfNow() : 0;
+        I_LoadIwramOverlay(IWRAM_OVERLAY_RENDER);
+
+        // killough 3/16/98: change consoleplayer to displayplayer
         if (DISPLAYPLAYER.mo) // cph 2002/08/10
             S_UpdateSounds();// move positional sounds
 
@@ -776,6 +783,7 @@ static void D_DoomMainSetup(void)
 
 void D_DoomMain(void)
 {
+    I_LoadIwramOverlay(IWRAM_OVERLAY_RENDER);
     D_DoomMainSetup(); // CPhipps - setup out of main execution stack
 
     D_DoomLoop ();  // never returns

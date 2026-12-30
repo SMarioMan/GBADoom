@@ -47,6 +47,7 @@ SOURCES += \
         source/i_audio.c \
         source/i_audio_win.c \
         source/i_main.c \
+        source/i_overlay.c \
         source/i_ring.c \
         source/i_system.c \
         source/i_system_e32.cpp \
@@ -71,6 +72,7 @@ SOURCES += \
         source/p_enemy.c \
         source/p_floor.c \
         source/p_genlin.c \
+        source/p_hotpath.iwram1.c \
         source/p_inter.c \
         source/p_lights.c \
         source/p_map.c \

@@ -69,7 +69,16 @@ inline static int CONSTFUNC D_abs(const fixed_t x)
 /* CPhipps - made __inline__ to inline, as specified in the gcc docs
  * Also made const */
 
+#if defined(GBA) && !defined(__thumb__) && !defined(FIXEDMUL_DEFINE_OUT_OF_LINE)
+static inline fixed_t CONSTFUNC FixedMul(fixed_t a, fixed_t b)
+{
+    int lo, hi;
+    __asm__("smull %0, %1, %2, %3" : "=&r"(lo), "=&r"(hi) : "r"(a), "r"(b));
+    return (fixed_t)(((unsigned int)lo >> 16) | ((unsigned int)hi << 16));
+}
+#else
 fixed_t CONSTFUNC FixedMul(fixed_t a, fixed_t b);
+#endif
 
 /*
  * Fixed Point Division

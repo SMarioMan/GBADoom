@@ -169,13 +169,19 @@ static inline signed short fudgea(signed short b)
 void G_BuildTiccmdFromButtons(int playernum, unsigned short buttons, ticcmd_t *cmd)
 {
     player_t *player = &_g->players[playernum];
+    *cmd = (ticcmd_t){0};
+
+    if ((buttons & 0x03FFu) == 0)
+    {
+        player->turnheld = 0;
+        return;
+    }
+
     int speed;
     int tspeed;
     int forward = 0;
     int side = 0;
     int newweapon;
-
-    memset(cmd, 0, sizeof(*cmd));
 
     // Bit layout matches GBA active-high KEYINPUT (0..9) + bit 10 alwaysRun:
     // 0:A(use), 1:B(fire), 2:SELECT, 3:START, 4:RIGHT, 5:LEFT, 6:UP, 7:DOWN, 8:R(strafeR), 9:L(strafeL), 10:alwaysRun

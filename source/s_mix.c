@@ -49,7 +49,7 @@ void S_MixFrame(int8_t* out)
 {
     int32_t* buf = S_MixBuffer();
 
-    if(!_g->mix_music_paused)
+    if(!_g->mix_music_paused && _g->snd_MusicVolume > 0)
         mid_song_render(_g->mix_song, buf, SND_MIX_SAMPLES);
 
     for(int i = 0; i < SND_SFX_VOICES; i++)

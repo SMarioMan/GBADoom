@@ -354,9 +354,9 @@ static void RING_IWRAM_CODE ring_rx_byte(uint8_t b)
         {
             if (!sHot.slot_is_commit)
             {
-                // COLLECT returned to Host! Stage committed inputs and launch COMMIT lap.
-                // Wait for COMMIT to return around all N peers before advancing tx_seq/commit_tail.
-                if (sHot.in_flight && !sHot.commit_in_flight && sHot.slot_seq == (sHot.tx_seq & 0x7Fu))
+                // COLLECT returned to Host! Enqueue committed inputs, launch COMMIT lap,
+                // and clear in_flight so COLLECT(seq+1) can pipeline behind COMMIT(seq).
+                if (sHot.in_flight && sHot.slot_seq == (sHot.tx_seq & 0x7Fu))
                 {
                     uint8_t qslot = (uint8_t)(sHot.commit_tail & 7u);
                     for (uint16_t i = 0; i < sDiag.count; i++)
@@ -365,25 +365,17 @@ static void RING_IWRAM_CODE ring_rx_byte(uint8_t b)
                                                ((uint16_t)sRxBuf[3u + 2u * i] << 8);
                     }
                     sHot.in_flight = 0;
-                    sHot.commit_in_flight = 1;
+                    sHot.commit_in_flight = 0;
                     sHot.commit_qslot = qslot;
                     sHot.commit_seq = sHot.slot_seq;
-                    sHot.round_start_tick = sHot.timer_ticks;
                     ring_host_send_commit(sHot.slot_seq, qslot);
-                }
-            }
-            else
-            {
-                // COMMIT circled all N peers and returned to Host with valid CRC!
-                if (sHot.commit_in_flight && sHot.slot_seq == sHot.commit_seq)
-                {
-                    sHot.commit_in_flight = 0;
                     sHot.tx_seq = (uint8_t)((sHot.tx_seq + 1u) & 0x7Fu);
                     sHot.commit_tail++;
                     sDiag.rounds++;
                     sDiag.seq = sHot.slot_seq;
                 }
             }
+            // Host absorbs COMMIT when it returns around the ring.
         }
         else
         {
@@ -776,14 +768,16 @@ bool I_RingExchange(uint16_t local_buttons, uint16_t *out_buttons, int num_playe
         }
 
         // Dynamic retry timeout: ~170 ms at 2P up to ~480 ms at 64P (976.6 us/tick)
-        uint16_t retry_ticks = (uint16_t)(160u + 5u * sDiag.count);
+        int16_t retry_ticks = (int16_t)(160u + 5u * sDiag.count);
         uint16_t retries = 0;
         while (sHot.commit_head == sHot.commit_tail)
         {
             if (sDiag.state == RING_STATE_ERROR)
                 return false;
 
-            if ((uint16_t)(sHot.timer_ticks - sHot.round_start_tick) >= retry_ticks)
+            uint16_t start_t = sHot.round_start_tick;
+            uint16_t now_t = sHot.timer_ticks;
+            if ((int16_t)(now_t - start_t) >= retry_ticks)
             {
                 if (++retries > 50u)
                 {

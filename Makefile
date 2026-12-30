@@ -41,6 +41,14 @@ IWRAM_FLAGS	:=	-fno-lto -marm -finline-functions-called-once
 	$(SILENTMSG) $(notdir $<)
 	$(SILENTCMD)$(CC) -MMD -MP -MF $(DEPSDIR)/$*.iwram.d $(CFLAGS) $(IWRAM_FLAGS) -c $< -o $@ $(ERROR_FILTER)
 
+%.iwram0.o: %.iwram0.c
+	$(SILENTMSG) $(notdir $<)
+	$(SILENTCMD)$(CC) -MMD -MP -MF $(DEPSDIR)/$*.iwram0.d $(CFLAGS) $(IWRAM_FLAGS) -mlong-calls -c $< -o $@ $(ERROR_FILTER)
+
+%.iwram1.o: %.iwram1.c
+	$(SILENTMSG) $(notdir $<)
+	$(SILENTCMD)$(CC) -MMD -MP -MF $(DEPSDIR)/$*.iwram1.d $(CFLAGS) $(IWRAM_FLAGS) -mlong-calls -c $< -o $@ $(ERROR_FILTER)
+
 #---------------------------------------------------------------------------------
 # options for code generation
 #---------------------------------------------------------------------------------
