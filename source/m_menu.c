@@ -166,11 +166,65 @@ static const menu_t MainDef =
 // M_DrawMainMenu
 //
 
+static void M_DrawMenuTextBig(int x, int y, const char *string)
+{
+    byte *fb = (byte *)_g->screens[0].data;
+    const int byte_pitch = SCREENPITCH * 2;
+    int cx = x;
+
+    for (const char *ch = string; *ch; ch++)
+    {
+        int c = toupper((unsigned char)*ch) - HU_FONTSTART;
+        if (c < 0 || c >= HU_FONTSIZE)
+        {
+            cx += 6;
+            continue;
+        }
+        const patch_t *patch = _g->hu_font[c];
+        int w = patch->width;
+        for (int col = 0; col < w; col++)
+        {
+            int x0 = cx + (col * 3) / 2;
+            int x1 = cx + ((col + 1) * 3) / 2;
+            const column_t *column = (const column_t *)((const byte *)patch + patch->columnofs[col]);
+            while (column->topdelta != 0xff)
+            {
+                const byte *src = (const byte *)column + 3;
+                for (int i = 0; i < column->length; i++)
+                {
+                    unsigned short color = src[i];
+                    int py0 = y + (column->topdelta + i) * 2;
+                    for (int dy = 0; dy < 2; dy++)
+                    {
+                        int py = py0 + dy;
+                        if (py < 0 || py >= SCREENHEIGHT)
+                            continue;
+                        for (int px = x0; px < x1; px++)
+                        {
+                            if (px < 0 || px >= 240)
+                                continue;
+                            byte *dest = fb + py * byte_pitch + px;
+                            volatile unsigned short *d16 = (volatile unsigned short *)((uintptr_t)dest & ~1);
+                            if ((uintptr_t)dest & 1)
+                                *d16 = (*d16 & 0x00ff) | (color << 8);
+                            else
+                                *d16 = (*d16 & 0xff00) | color;
+                        }
+                    }
+                }
+                column = (const column_t *)((const byte *)column + column->length + 4);
+            }
+        }
+        cx += (w * 3) / 2;
+    }
+}
+
 void M_DrawMainMenu(void)
 {
     // CPhipps - patch drawing updated
     V_DrawNamePatch(94, 2, 0, "M_DOOM");
-    M_WriteText(97, 64 + 4 * LINEHEIGHT + 4, "RING LINK DM");
+    // Item 4 is at virtual (97, 64 + 4*16 = 128) -> GBA (73, 102); align 14px text with skull
+    M_DrawMenuTextBig(73, 101, "RING LINK DM");
 }
 
 /////////////////////////////
